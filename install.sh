@@ -53,11 +53,20 @@ if ! command -v opencode >/dev/null 2>&1; then
 fi
 
 if [[ -z "$CONFIG_DIR" ]]; then
-  CONFIG_DIR="$(opencode debug paths config 2>/dev/null | head -n 1 || true)"
+  CONFIG_DIR="$(opencode debug paths config 2>/dev/null | head -n 1 | tr -d '\r' || true)"
 fi
 if [[ -z "$CONFIG_DIR" ]]; then
   CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 fi
+case "$CONFIG_DIR" in
+  [A-Za-z]:\\*)
+    if command -v wslpath >/dev/null 2>&1; then
+      CONFIG_DIR="$(wslpath -u "$CONFIG_DIR")"
+    elif command -v cygpath >/dev/null 2>&1; then
+      CONFIG_DIR="$(cygpath -u "$CONFIG_DIR")"
+    fi
+    ;;
+esac
 mkdir -p "$CONFIG_DIR"
 
 if [[ "$UNINSTALL" == "1" ]]; then
