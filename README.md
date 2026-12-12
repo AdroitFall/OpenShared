@@ -113,13 +113,7 @@ The release includes `openshared-installer.exe`, a self-contained Windows x64 in
 .\openshared-installer.exe
 ```
 
-It asks for the server URL, token, space, and display name, runs:
-
-```powershell
-opencode plugin add "github:AdroitFall/OpenShared#main::path:plugin"
-```
-
-and writes `%USERPROFILE%\.config\opencode\openshared.json`.
+It writes a bundled plugin file to `%USERPROFILE%\.config\opencode\plugins\openshared.js` and the configuration to `%USERPROFILE%\.config\opencode\openshared.json`. No git, npm, Bun, Node, or network access is required; the plugin is embedded in the executable. If it finds an older Git-installed copy, it removes that entry first.
 
 Unattended:
 
@@ -133,7 +127,7 @@ Unattended:
   --no-pause
 ```
 
-`--uninstall` removes the plugin entry; add `--purge` to delete local OpenShared data. The binary is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**. Build it yourself with `.\build-installer.ps1` (Go 1.22+). See [installer/README.md](installer/README.md).
+`--uninstall` removes the plugin file and an older Git entry; add `--purge` to delete local OpenShared configuration and data. The binary is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**. Build it yourself with `.\build-installer.ps1` (Go 1.22+). See [installer/README.md](installer/README.md).
 
 ## Manual install
 

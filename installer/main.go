@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -13,6 +14,9 @@ import (
 )
 
 const pluginSpec = "github:AdroitFall/OpenShared#main::path:plugin"
+
+//go:embed embedded/openshared-plugin.js
+var pluginJS []byte
 
 var version = "dev"
 
@@ -113,19 +117,23 @@ func main() {
 		}
 	}
 
-	if err := ensureOpenCode(); err != nil {
-		fail(err.Error(), interactive)
-	}
-
-	fmt.Println("Installing the OpenShared plugin ...")
-	if output, err := runOpenCode("plugin", "add", pluginSpec); err != nil {
-		fail(fmt.Sprintf("opencode plugin add failed:\n%s", strings.TrimSpace(output)), interactive)
-	} else {
-		fmt.Println(strings.TrimSpace(output))
-	}
-
 	if err := os.MkdirAll(base, 0o700); err != nil {
 		fail(fmt.Sprintf("could not create %s: %v", base, err), interactive)
+	}
+	pluginsDir := filepath.Join(base, "plugins")
+	if err := os.MkdirAll(pluginsDir, 0o700); err != nil {
+		fail(fmt.Sprintf("could not create %s: %v", pluginsDir, err), interactive)
+	}
+	pluginPath := filepath.Join(pluginsDir, "openshared.js")
+	if err := os.WriteFile(pluginPath, pluginJS, 0o644); err != nil {
+		fail(fmt.Sprintf("could not write %s: %v", pluginPath, err), interactive)
+	}
+	fmt.Printf("Installed plugin: %s\n", pluginPath)
+	if _, err := exec.LookPath("opencode"); err == nil {
+		// Remove an older Git-installed copy so the same plugin ID is not loaded twice.
+		_, _ = runOpenCode("plugin", "remove", pluginSpec)
+	} else {
+		fmt.Println("Warning: opencode is not on PATH. The plugin files were written, but install OpenCode before using them.")
 	}
 	value := config{
 		Mode:             "server",
@@ -227,6 +235,8 @@ func parseArgs(args []string) (options, error) {
 
 func usage() {
 	fmt.Printf("OpenShared plugin installer %s\n\n", version)
+	fmt.Println("Installs the bundled OpenShared plugin directly. No git, npm, or network access is required.")
+	fmt.Println()
 	fmt.Println("Usage: openshared-installer.exe [options]")
 	fmt.Println()
 	fmt.Println("Without options it prompts for the server URL, token, space, and display name.")
@@ -246,13 +256,6 @@ func usage() {
 	fmt.Println("Examples:")
 	fmt.Println(`  openshared-installer.exe --server https://openshared.example.com --token <token>`)
 	fmt.Println(`  openshared-installer.exe --uninstall --purge`)
-}
-
-func ensureOpenCode() error {
-	if _, err := exec.LookPath("opencode"); err != nil {
-		return fmt.Errorf("opencode is not on PATH. Install it first: https://opencode.ai/docs/")
-	}
-	return nil
 }
 
 func runOpenCode(args ...string) (string, error) {
@@ -287,20 +290,29 @@ func resolveConfigDir(override string) (string, error) {
 }
 
 func uninstall(opts options) {
-	if err := ensureOpenCode(); err != nil {
+	base, err := resolveConfigDir(opts.configDir)
+	if err != nil {
 		fail(err.Error(), isTerminal())
 	}
-	fmt.Println("Removing the OpenShared plugin entry ...")
-	if output, err := runOpenCode("plugin", "remove", pluginSpec); err != nil {
-		fmt.Printf("warning: %s\n", strings.TrimSpace(output))
-	} else if strings.TrimSpace(output) != "" {
-		fmt.Println(strings.TrimSpace(output))
-	}
-	if opts.purge {
-		base, err := resolveConfigDir(opts.configDir)
-		if err != nil {
-			fail(err.Error(), isTerminal())
+	pluginPath := filepath.Join(base, "plugins", "openshared.js")
+	if err := os.Remove(pluginPath); err != nil {
+		if !os.IsNotExist(err) {
+			fmt.Printf("warning: could not remove %s: %v\n", pluginPath, err)
 		}
+	} else {
+		fmt.Printf("Removed %s\n", pluginPath)
+	}
+
+	if _, err := exec.LookPath("opencode"); err == nil {
+		if output, err := runOpenCode("plugin", "remove", pluginSpec); err != nil {
+			text := strings.TrimSpace(output)
+			if text != "" && !strings.Contains(text, "not configured") {
+				fmt.Printf("warning: %s\n", text)
+			}
+		}
+	}
+
+	if opts.purge {
 		for _, path := range []string{
 			filepath.Join(base, "openshared"),
 			filepath.Join(base, "plugins", "opencode-openshared"),
@@ -309,9 +321,10 @@ func uninstall(opts options) {
 				fmt.Printf("warning: could not remove %s: %v\n", path, err)
 			}
 		}
-		fmt.Println("Removed local OpenShared data.")
+		_ = os.Remove(filepath.Join(base, "openshared.json"))
+		fmt.Println("Removed local OpenShared configuration and data.")
 	} else {
-		fmt.Println("Local OpenShared data was kept (use --purge to remove it).")
+		fmt.Println("Local OpenShared configuration and data were kept (use --purge to remove them).")
 	}
 }
 

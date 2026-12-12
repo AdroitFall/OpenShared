@@ -7,6 +7,17 @@ if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
 }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $Root "dist") | Out-Null
+$EmbeddedDir = Join-Path $Root "installer\embedded"
+New-Item -ItemType Directory -Force -Path $EmbeddedDir | Out-Null
+$Embedded = Join-Path $EmbeddedDir "openshared-plugin.js"
+
+if (Get-Command bun -ErrorAction SilentlyContinue) {
+  bun build (Join-Path $Root "plugin\src\index.ts") --target=node --format=esm --minify --outfile $Embedded
+  if ($LASTEXITCODE -ne 0) { throw "bun build failed" }
+  Write-Host "Bundled plugin: $Embedded"
+} elseif (-not (Test-Path $Embedded)) {
+  throw "The checked-in plugin bundle is missing and Bun is not installed. Install Bun or restore installer/embedded/openshared-plugin.js."
+}
 
 $env:GOOS = "windows"
 $env:GOARCH = "amd64"

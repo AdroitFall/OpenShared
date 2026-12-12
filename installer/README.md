@@ -1,7 +1,13 @@
 # OpenShared Windows installer
 
-`openshared-installer.exe` installs the OpenShared plugin into OpenCode and writes
+The installer writes a bundled plugin file to
+`%USERPROFILE%\.config\opencode\plugins\openshared.js` and the configuration to
 `%USERPROFILE%\.config\opencode\openshared.json`.
+
+It does **not** need git, npm, Node, Bun, or .NET, and it does not download the plugin.
+The executable contains the built plugin. `opencode` itself must still be installed
+to run OpenCode; the installer only uses it to remove an older Git-installed copy
+if one exists.
 
 Download it from the [latest release](https://github.com/AdroitFall/OpenShared/releases/latest), then run it:
 
@@ -34,17 +40,11 @@ Other options:
 |---|---|
 | `--config-dir <path>` | Override the OpenCode config directory |
 | `--force` | Replace an existing `openshared.json` |
-| `--uninstall` | Remove the plugin entry |
-| `--purge` | With `--uninstall`, delete local OpenShared data |
+| `--uninstall` | Remove the plugin file and an older Git entry |
+| `--purge` | With `--uninstall`, delete local OpenShared configuration and data |
 | `--no-pause` | Do not wait for Enter before exiting |
 
-The installer runs:
-
-```powershell
-opencode plugin add "github:AdroitFall/OpenShared#main::path:plugin"
-```
-
-It requires `opencode` on `PATH`. The executable is self-contained; it does not need Go, Node, Bun, or .NET at runtime.
+The executable is self-contained: it does not need Go, Node, Bun, .NET, git, npm, or network access at runtime. OpenCode itself must be installed to use the plugin.
 
 Windows SmartScreen may warn because the binary is not code-signed. Choose **More info → Run anyway**.
 
