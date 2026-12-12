@@ -259,7 +259,7 @@ function main(): void {
     })
     send(conn.ws, { t: "snapshot", ...room.snapshot() })
     broadcastPresence(room)
-    log.info(`${peer.name} joined ${room.space} (${peers.length + 1} peer(s))`)
+    log.info(`${peer.name} joined ${room.space} (${peers.length} peer(s))`)
   }
 
   function handleOp(
