@@ -114,12 +114,18 @@ export function resolveConfig(
 
   const rawUrl =
     text(process.env.OPENSHARED_SERVER_URL) ??
+    text(optionServer.url) ??
+    text(projectServer.url) ??
+    text(globalServer.url) ??
     text(merged.url) ??
     text(server.url) ??
     text(merged.serverUrl)
   const token =
     text(process.env.OPENSHARED_TOKEN) ??
     text(process.env.OPENSHARED_SERVER_TOKEN) ??
+    text(optionServer.token) ??
+    text(projectServer.token) ??
+    text(globalServer.token) ??
     text(merged.token) ??
     text(server.token)
 
