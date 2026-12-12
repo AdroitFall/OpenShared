@@ -1,0 +1,12 @@
+{
+  "mode": "server",
+  "space": "default",
+  "displayName": "my-desktop",
+  "server": {
+    "url": "https://openshared.<id>.opentunnel.xyz",
+    "token": "replace-with-a-long-random-token"
+  },
+  "syncSeconds": 15,
+  "messageRetention": 500,
+  "logLevel": "info"
+}

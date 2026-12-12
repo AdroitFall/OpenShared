@@ -1,0 +1,11 @@
+{
+  "name": "openshared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Server-backed shared notes, todos and AI-to-AI messages for OpenCode",
+  "scripts": {
+    "typecheck": "npm --prefix plugin run typecheck && npm --prefix server run typecheck",
+    "test": "npm --prefix plugin test && npm --prefix server test",
+    "smoke": "bun run scripts/smoke.ts"
+  }
+}

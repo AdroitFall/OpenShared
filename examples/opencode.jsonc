@@ -1,0 +1,6 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    "github:AdroitFall/OpenShared#main::path:plugin"
+  ]
+}

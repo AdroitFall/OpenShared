@@ -1,0 +1,27 @@
+services:
+  openshared:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: openshared-server:0.1.0
+    env_file:
+      - .env
+    environment:
+      OPENSHARED_HOST: 0.0.0.0
+      OPENSHARED_PORT: "8787"
+      OPENSHARED_DATA_DIR: /data
+      XDG_DATA_HOME: /data
+    ports:
+      - "127.0.0.1:${OPENSHARED_HOST_PORT:-8787}:8787"
+    volumes:
+      - openshared-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8787/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  openshared-data:

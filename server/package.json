@@ -1,0 +1,26 @@
+{
+  "name": "openshared-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenShared relay server: rooms of shared notes, todos and AI-to-AI messages",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "start": "node --env-file-if-exists=.env dist/index.js",
+    "dev": "node --env-file-if-exists=.env --watch dist/index.js",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@opentunnel/client": "0.7.0",
+    "effect": "^4.1.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.12.2",
+    "@types/ws": "^8.18.0",
+    "bun-types": "^1.3.0",
+    "typescript": "^5.8.2"
+  }
+}
