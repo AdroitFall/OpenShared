@@ -9,14 +9,18 @@ if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
 New-Item -ItemType Directory -Force -Path (Join-Path $Root "dist") | Out-Null
 $EmbeddedDir = Join-Path $Root "installer\embedded"
 New-Item -ItemType Directory -Force -Path $EmbeddedDir | Out-Null
-$Embedded = Join-Path $EmbeddedDir "openshared-plugin.js"
+$ServerBundle = Join-Path $EmbeddedDir "server.js"
+$TuiBundle = Join-Path $EmbeddedDir "tui.js"
 
 if (Get-Command bun -ErrorAction SilentlyContinue) {
-  bun build (Join-Path $Root "plugin\src\index.ts") --target=node --format=esm --minify --outfile $Embedded
-  if ($LASTEXITCODE -ne 0) { throw "bun build failed" }
-  Write-Host "Bundled plugin: $Embedded"
-} elseif (-not (Test-Path $Embedded)) {
-  throw "The checked-in plugin bundle is missing and Bun is not installed. Install Bun or restore installer/embedded/openshared-plugin.js."
+  bun build (Join-Path $Root "plugin\src\index.ts") --target=node --format=esm --minify --outfile $ServerBundle
+  if ($LASTEXITCODE -ne 0) { throw "bun build (server) failed" }
+  bun build (Join-Path $Root "plugin\src\tui.ts") --target=node --format=esm --minify --external "@opencode/plugin/tui" --outfile $TuiBundle
+  if ($LASTEXITCODE -ne 0) { throw "bun build (TUI) failed" }
+  Write-Host "Bundled plugin: $ServerBundle"
+  Write-Host "Bundled TUI:    $TuiBundle"
+} elseif (-not (Test-Path $ServerBundle) -or -not (Test-Path $TuiBundle)) {
+  throw "The checked-in plugin bundles are missing and Bun is not installed. Install Bun or restore installer/embedded/server.js and tui.js."
 }
 
 $env:GOOS = "windows"
@@ -25,7 +29,7 @@ $env:CGO_ENABLED = "0"
 
 Push-Location (Join-Path $Root "installer")
 try {
-  go build -trimpath -ldflags "-s -w -X main.version=0.1.1" -o (Join-Path $Root "dist\openshared-installer.exe") .
+  go build -trimpath -ldflags "-s -w -X main.version=0.1.2" -o (Join-Path $Root "dist\openshared-installer.exe") .
   if ($LASTEXITCODE -ne 0) { throw "go build failed" }
 } finally {
   Pop-Location

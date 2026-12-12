@@ -20,8 +20,8 @@ OpenShared plugin installer
 Usage: ./install.sh [options]
 
 Options:
-  --server <url>    Server URL (https://host or wss://host)
-  --token <token>   Shared server token
+  --server <url>    Optional server URL (https://host or wss://host)
+  --token <token>   Optional shared server token
   --space <name>    Space/room name (default: default)
   --name <name>     Display name for this OpenCode instance
   --path            Install from this checkout instead of the Git package
@@ -122,8 +122,9 @@ fi
 
 if [[ -z "$SERVER" || -z "$TOKEN" ]]; then
   echo
-  echo "Next: set server.url and server.token in $CONFIG_FILE, then run /reload in OpenCode."
+  echo "Restart OpenCode once, then run /openshared to set the server URL and token."
+  echo "You can change them at any time with /openshared or the command palette."
 else
   echo
-  echo "Run /reload in OpenCode, then ask: \"Use openshared_sync action=doctor\"."
+  echo "Restart OpenCode or run /reload; you can change the server later with /openshared."
 fi

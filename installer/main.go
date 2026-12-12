@@ -15,8 +15,14 @@ import (
 
 const pluginSpec = "github:AdroitFall/OpenShared#main::path:plugin"
 
-//go:embed embedded/openshared-plugin.js
-var pluginJS []byte
+//go:embed embedded/server.js
+var serverJS []byte
+
+//go:embed embedded/tui.js
+var tuiJS []byte
+
+//go:embed embedded/package.json
+var packageJSON []byte
 
 var version = "dev"
 
@@ -66,34 +72,16 @@ func main() {
 	reader := bufio.NewReader(os.Stdin)
 	interactive := isTerminal()
 
-	if opts.server == "" && interactive {
-		opts.server = ask(reader, "Server URL", "http://127.0.0.1:8787")
-	}
-	if opts.token == "" && interactive {
-		opts.token = ask(reader, "Server token", "")
-	}
-	if opts.space == "" && interactive {
-		opts.space = ask(reader, "Space", "default")
-	}
-	if opts.name == "" && interactive {
-		hostname, _ := os.Hostname()
-		opts.name = ask(reader, "Display name", hostname)
-	}
-
-	if opts.server == "" {
-		fail("server URL is required. Pass --server <url>.", interactive)
-	}
-	if opts.token == "" {
-		fail("server token is required. Pass --token <token>.", interactive)
-	}
 	if opts.space == "" {
 		opts.space = "default"
 	}
 	if opts.name == "" {
 		opts.name, _ = os.Hostname()
 	}
-	if err := validateServer(opts.server); err != nil {
-		fail(err.Error(), interactive)
+	if opts.server != "" {
+		if err := validateServer(opts.server); err != nil {
+			fail(err.Error(), interactive)
+		}
 	}
 	if !validSpace(opts.space) {
 		fail("space must use letters, digits, _ or - (max 64 characters).", interactive)
@@ -121,20 +109,25 @@ func main() {
 		fail(fmt.Sprintf("could not create %s: %v", base, err), interactive)
 	}
 	pluginsDir := filepath.Join(base, "plugins")
-	if err := os.MkdirAll(pluginsDir, 0o700); err != nil {
-		fail(fmt.Sprintf("could not create %s: %v", pluginsDir, err), interactive)
+	packageDir := filepath.Join(pluginsDir, "opencode-openshared")
+	if err := os.MkdirAll(packageDir, 0o700); err != nil {
+		fail(fmt.Sprintf("could not create %s: %v", packageDir, err), interactive)
 	}
-	pluginPath := filepath.Join(pluginsDir, "openshared.js")
-	if err := os.WriteFile(pluginPath, pluginJS, 0o644); err != nil {
-		fail(fmt.Sprintf("could not write %s: %v", pluginPath, err), interactive)
+	for name, data := range map[string][]byte{
+		"package.json": packageJSON,
+		"server.js":    serverJS,
+		"tui.js":       tuiJS,
+	} {
+		if err := os.WriteFile(filepath.Join(packageDir, name), data, 0o644); err != nil {
+			fail(fmt.Sprintf("could not write %s: %v", filepath.Join(packageDir, name), err), interactive)
+		}
 	}
-	fmt.Printf("Installed plugin: %s\n", pluginPath)
+	// Remove the legacy single-file install and an older Git-installed copy.
+	_ = os.Remove(filepath.Join(pluginsDir, "openshared.js"))
 	if _, err := exec.LookPath("opencode"); err == nil {
-		// Remove an older Git-installed copy so the same plugin ID is not loaded twice.
 		_, _ = runOpenCode("plugin", "remove", pluginSpec)
-	} else {
-		fmt.Println("Warning: opencode is not on PATH. The plugin files were written, but install OpenCode before using them.")
 	}
+	fmt.Printf("Installed plugin: %s\n", packageDir)
 	value := config{
 		Mode:             "server",
 		Space:            opts.space,
@@ -154,13 +147,21 @@ func main() {
 	}
 
 	fmt.Println()
-	fmt.Println("OpenShared is configured.")
+	fmt.Println("OpenShared files are installed.")
+	fmt.Printf("  plugin: %s\n", packageDir)
 	fmt.Printf("  config: %s\n", configPath)
-	fmt.Printf("  server: %s\n", opts.server)
 	fmt.Printf("  space:  %s\n", opts.space)
+	if opts.server == "" {
+		fmt.Println()
+		fmt.Println("No server URL was set. Configure it at any time inside OpenCode:")
+		fmt.Println("  run /openshared")
+		fmt.Println("  or open the command palette and choose \"OpenShared: Configure server\".")
+	} else {
+		fmt.Printf("  server: %s\n", opts.server)
+	}
 	fmt.Println()
-	fmt.Println("Run /reload in OpenCode, then ask:")
-	fmt.Println(`  "Use openshared_sync action=doctor"`)
+	fmt.Println("Restart OpenCode or run /reload, then configure or check it with:")
+	fmt.Println("  /openshared")
 	fmt.Println()
 	fmt.Println("The plugin is additive: it does not change existing notes, instructions, sessions, or tools.")
 	pause(opts)
@@ -239,21 +240,23 @@ func usage() {
 	fmt.Println()
 	fmt.Println("Usage: openshared-installer.exe [options]")
 	fmt.Println()
-	fmt.Println("Without options it prompts for the server URL, token, space, and display name.")
+	fmt.Println("Without options it installs the files and leaves the server URL unset.")
+	fmt.Println("Configure it later inside OpenCode with /openshared.")
 	fmt.Println()
 	fmt.Println("Options:")
-	fmt.Println("  --server <url>       Server URL (https://host, http://host, ws://host, wss://host)")
-	fmt.Println("  --token <token>      Shared server token")
+	fmt.Println("  --server <url>       Optional server URL (https://host, http://host, ws://host, wss://host)")
+	fmt.Println("  --token <token>      Optional shared server token")
 	fmt.Println("  --space <name>       Space/room name (default: default)")
 	fmt.Println("  --name <name>        Display name for this OpenCode instance")
 	fmt.Println("  --force              Replace an existing openshared.json")
 	fmt.Println("  --config-dir <path>  Override the OpenCode config directory")
-	fmt.Println("  --uninstall          Remove the plugin entry")
-	fmt.Println("  --purge              With --uninstall, also remove local OpenShared data")
+	fmt.Println("  --uninstall          Remove the bundled plugin files and older Git entry")
+	fmt.Println("  --purge              With --uninstall, also remove local OpenShared config and data")
 	fmt.Println("  --no-pause           Do not wait for Enter before exiting")
 	fmt.Println("  -h, --help           Show this help")
 	fmt.Println()
 	fmt.Println("Examples:")
+	fmt.Println(`  openshared-installer.exe`)
 	fmt.Println(`  openshared-installer.exe --server https://openshared.example.com --token <token>`)
 	fmt.Println(`  openshared-installer.exe --uninstall --purge`)
 }
@@ -299,8 +302,12 @@ func uninstall(opts options) {
 		if !os.IsNotExist(err) {
 			fmt.Printf("warning: could not remove %s: %v\n", pluginPath, err)
 		}
+	}
+	packageDir := filepath.Join(base, "plugins", "opencode-openshared")
+	if err := os.RemoveAll(packageDir); err != nil {
+		fmt.Printf("warning: could not remove %s: %v\n", packageDir, err)
 	} else {
-		fmt.Printf("Removed %s\n", pluginPath)
+		fmt.Printf("Removed %s\n", packageDir)
 	}
 
 	if _, err := exec.LookPath("opencode"); err == nil {

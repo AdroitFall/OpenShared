@@ -27,10 +27,71 @@ There is no peer-to-peer listener in the plugin. Every OpenCode instance dials o
 - **Optional remote access** — expose the relay through [OpenTunnel](https://github.com/anomalyco/opentunnel), the same system `opencode pair --remote` uses.
 - **Docker or bare metal** — Dockerfile, Compose file, installers, and manual instructions.
 - **Additive by design** — its own tool namespace and its own data directory.
+- **In-app settings** — `/openshared` or **Command Palette → OpenShared: Configure server** changes the URL, token, space, and display name at any time.
 
-## Quick start
+## Install the plugin
 
-### 1. Start the server
+Choose one. **None of these ask for a server URL.** You can set or change the URL, token, space, and display name at any time inside OpenCode with `/openshared` or **Command Palette → “OpenShared: Configure server”**.
+
+### Option A — Windows `.exe` (no Git, no npm, no network)
+
+Download **[openshared-installer.exe](https://github.com/AdroitFall/OpenShared/releases/latest)** and run it.
+
+It writes the bundled plugin to `%USERPROFILE%\.config\opencode\plugins\opencode-openshared\` and an empty `openshared.json`. Everything needed is inside the executable.
+
+### Option B — one-command installer
+
+```bash
+./install.sh
+```
+
+```powershell
+.\install.ps1
+```
+
+Without flags it installs the plugin and leaves the server URL unset. Optional advanced flags:
+
+```bash
+./install.sh --server http://127.0.0.1:8787 --token "<token>"
+```
+
+```powershell
+.\install.ps1 -Server http://127.0.0.1:8787 -Token "<token>"
+```
+
+### Option C — add the plugin files yourself
+
+Clone or download the repository, then copy the `plugin/` directory into OpenCode's global plugin directory:
+
+```bash
+mkdir -p ~/.config/opencode/plugins/opencode-openshared
+cp -R plugin/. ~/.config/opencode/plugins/opencode-openshared/
+cd ~/.config/opencode/plugins/opencode-openshared
+bun install --production    # or: npm install --omit=dev
+```
+
+```powershell
+$dest = "$env:USERPROFILE\.config\opencode\plugins\opencode-openshared"
+New-Item -ItemType Directory -Force $dest | Out-Null
+Copy-Item -Recurse -Force ".\plugin\*" $dest
+Set-Location $dest
+bun install --production    # or: npm install --omit=dev
+```
+
+Alternatively, install the package from Git:
+
+```bash
+opencode plugin add 'github:AdroitFall/OpenShared#main::path:plugin'
+```
+
+### After installing
+
+1. Restart OpenCode once so the plugin and its `/openshared` UI command load.
+2. Run `/openshared` and enter the server URL and token. The plugin reconnects automatically; no restart is needed after saving.
+
+## Start the server
+
+The plugin needs a server. With Docker:
 
 ```bash
 git clone https://github.com/AdroitFall/OpenShared.git
@@ -46,37 +107,32 @@ cd OpenShared\server
 .\install.ps1
 ```
 
-The installer checks Docker, generates a token, builds and starts the relay, waits for `/health`, and prints the exact plugin configuration. It binds the host port to `127.0.0.1` by default.
+The installer checks Docker, generates a token, builds and starts the relay, waits for `/health`, and prints the URL and token. It binds the host port to `127.0.0.1` by default. Use `--remote` (or `-Remote`) to expose it through OpenTunnel.
 
-### 2. Install the plugin
+## Configure the server URL at any time
 
-Windows users can download **[openshared-installer.exe](https://github.com/AdroitFall/OpenShared/releases/latest)** and run it; it prompts for the server URL, token, space, and display name.
+Inside OpenCode, run the slash command:
 
-Or install from the repository:
-
-```bash
-./install.sh --server http://127.0.0.1:8787 --token "<token-from-the-server-installer>"
+```text
+/openshared
 ```
 
-```powershell
-.\install.ps1 -Server http://127.0.0.1:8787 -Token "<token>"
-```
+or open the command palette and choose **OpenShared: Configure server**. The dialog asks for:
 
-This runs:
+- server URL (`http://127.0.0.1:8787`, `https://...`, or `wss://...`)
+- token
+- space
+- display name
 
-```bash
-opencode plugin add 'github:AdroitFall/OpenShared#main::path:plugin'
-```
+It writes `~/.config/opencode/openshared.json` and the running plugin reloads it automatically. You can change the server or token whenever you like; no reinstall and no restart required.
 
-and writes `~/.config/opencode/openshared.json`. On Windows that is `%USERPROFILE%\.config\opencode\openshared.json`.
+## Verify
 
-### 3. Reload and try it
+Ask OpenCode:
 
-Run `/reload` in OpenCode, then ask:
+> Use `openshared_sync` with `action=doctor`, then create a shared note called "hello" with a short body.
 
-> Use `openshared_sync` with `action=status`, then create a shared note called "hello" with a short body.
-
-From another OpenCode instance with the same server and space, ask it to list shared notes.
+From another OpenCode instance with the same server and space, ask it to list shared notes. You can also run `/openshared` to see the current URL and space.
 
 ## Remote access through OpenTunnel
 
@@ -113,7 +169,7 @@ The release includes `openshared-installer.exe`, a self-contained Windows x64 in
 .\openshared-installer.exe
 ```
 
-It writes a bundled plugin file to `%USERPROFILE%\.config\opencode\plugins\openshared.js` and the configuration to `%USERPROFILE%\.config\opencode\openshared.json`. No git, npm, Bun, Node, or network access is required; the plugin is embedded in the executable. If it finds an older Git-installed copy, it removes that entry first.
+It writes the bundled plugin package to `%USERPROFILE%\.config\opencode\plugins\opencode-openshared\` and an empty configuration to `%USERPROFILE%\.config\opencode\openshared.json`. It does not ask for a server URL; set it later with `/openshared`. No git, npm, Bun, Node, or network access is required; the plugin is embedded in the executable. If it finds an older Git-installed copy or single-file install, it removes that first.
 
 Unattended:
 
@@ -129,46 +185,11 @@ Unattended:
 
 `--uninstall` removes the plugin file and an older Git entry; add `--purge` to delete local OpenShared configuration and data. The binary is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**. Build it yourself with `.\build-installer.ps1` (Go 1.22+). See [installer/README.md](installer/README.md).
 
-## Manual install
+## Manual server install
 
-You do not have to use the installers.
+You do not have to use the server installer.
 
-### Plugin
-
-```bash
-git clone https://github.com/AdroitFall/OpenShared.git
-cd OpenShared
-opencode plugin add 'github:AdroitFall/OpenShared#main::path:plugin'
-```
-
-Create `~/.config/opencode/openshared.json`:
-
-```json
-{
-  "mode": "server",
-  "space": "default",
-  "displayName": "my-desktop",
-  "server": {
-    "url": "http://127.0.0.1:8787",
-    "token": "replace-with-the-server-token"
-  }
-}
-```
-
-Alternatively, add a local checkout to `opencode.jsonc`:
-
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugins": ["/absolute/path/to/OpenShared/plugin"]
-}
-```
-
-Or copy `plugin/` into `~/.config/opencode/plugins/opencode-openshared/` (global plugins are auto-discovered) and install its dependency with `bun install --production`.
-
-Run `/reload` after changing config.
-
-### Server with Docker
+### Docker Compose
 
 ```bash
 cd OpenShared/server
@@ -181,13 +202,13 @@ curl http://127.0.0.1:8787/health
 Without Compose:
 
 ```bash
-docker build -t openshared-server:0.1.0 .
+docker build -t openshared-server:0.1.2 .
 docker run -d --name openshared \
   --restart unless-stopped \
   -p 127.0.0.1:8787:8787 \
   -v openshared-data:/data \
   -e OPENSHARED_TOKEN="$(openssl rand -hex 32)" \
-  openshared-server:0.1.0
+  openshared-server:0.1.2
 ```
 
 ### Server without Docker
@@ -219,6 +240,8 @@ OpenShared reads, in increasing precedence:
 3. `<project>/.opencode/openshared.json` (project).
 4. Plugin `options` in `opencode.json(c)`.
 5. `OPENSHARED_*` environment variables.
+
+Use `/openshared` in OpenCode to edit the global file. The running plugin watches it and reconnects automatically.
 
 ```jsonc
 {

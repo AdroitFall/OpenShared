@@ -74,7 +74,8 @@ if ((Test-Path $ConfigFile) -and -not $Force) {
 
 Write-Host ""
 if (-not $Server -or -not $Token) {
-  Write-Host "Next: set server.url and server.token in $ConfigFile, then run /reload in OpenCode."
+  Write-Host "Restart OpenCode once, then run /openshared to set the server URL and token."
+  Write-Host "You can change them at any time with /openshared or the command palette."
 } else {
-  Write-Host "Run /reload in OpenCode, then ask: `"Use openshared_sync action=doctor`"."
+  Write-Host "Restart OpenCode or run /reload; you can change the server later with /openshared."
 }

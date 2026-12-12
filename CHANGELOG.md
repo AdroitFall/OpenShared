@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+
+- Added `/openshared` and “OpenShared: Configure server” to the OpenCode TUI for setting the server URL, token, space, and display name at any time.
+- The plugin now watches `openshared.json` and reconnects automatically after a settings change.
+- The Windows installer no longer asks for a server URL; it installs a bundled plugin package and leaves configuration to the UI.
+- The `.exe` ships both the server and TUI parts and still needs no git, npm, or network access.
+- Documented the manual plugin-file install and made the install choices more prominent.
+
 ## 0.1.1
 
 - Added `openshared-installer.exe`, a self-contained Windows x64 plugin installer.

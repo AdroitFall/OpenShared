@@ -41,7 +41,7 @@ interface SettingsState {
   space?: string
 }
 
-const VERSION = "0.1.1"
+const VERSION = "0.1.2"
 const SPACE_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 
 function emptySpace(space: string): SpaceState {
@@ -94,7 +94,7 @@ function mergeSpace(target: SpaceState, source: SpaceState): void {
 
 export class Store {
   readonly dataDir: string
-  readonly peerName: string
+  peerName: string
   readonly retention: number
 
   private device!: DeviceState

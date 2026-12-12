@@ -1,13 +1,13 @@
 # OpenShared Windows installer
 
-The installer writes a bundled plugin file to
-`%USERPROFILE%\.config\opencode\plugins\openshared.js` and the configuration to
+The installer writes the bundled plugin package to
+`%USERPROFILE%\.config\opencode\plugins\opencode-openshared\` and a configuration file to
 `%USERPROFILE%\.config\opencode\openshared.json`.
 
 It does **not** need git, npm, Node, Bun, or .NET, and it does not download the plugin.
-The executable contains the built plugin. `opencode` itself must still be installed
-to run OpenCode; the installer only uses it to remove an older Git-installed copy
-if one exists.
+The executable contains the built plugin (server and TUI parts). `opencode` itself must
+still be installed to run OpenCode; the installer only uses it to remove an older
+Git-installed copy if one exists.
 
 Download it from the [latest release](https://github.com/AdroitFall/OpenShared/releases/latest), then run it:
 
@@ -15,14 +15,18 @@ Download it from the [latest release](https://github.com/AdroitFall/OpenShared/r
 .\openshared-installer.exe
 ```
 
-It prompts for:
+It installs the files immediately and **does not ask for a server URL**. Start OpenCode,
+then run:
 
-- server URL (`http://127.0.0.1:8787`, `https://...`, `wss://...`)
-- server token
-- space (default `default`)
-- display name (default computer name)
+```text
+/openshared
+```
 
-For unattended installs:
+or open the command palette and choose **OpenShared: Configure server**. You can set or
+change the server URL, token, space, and display name there at any time. Saving reloads
+the plugin automatically.
+
+For unattended installs, the server flags are optional:
 
 ```powershell
 .\openshared-installer.exe `
@@ -40,7 +44,7 @@ Other options:
 |---|---|
 | `--config-dir <path>` | Override the OpenCode config directory |
 | `--force` | Replace an existing `openshared.json` |
-| `--uninstall` | Remove the plugin file and an older Git entry |
+| `--uninstall` | Remove the bundled plugin files and an older Git entry |
 | `--purge` | With `--uninstall`, delete local OpenShared configuration and data |
 | `--no-pause` | Do not wait for Enter before exiting |
 
@@ -50,19 +54,21 @@ Windows SmartScreen may warn because the binary is not code-signed. Choose **Mor
 
 ## Build from source
 
-Requires Go 1.22+:
+Requires Go 1.22+ and, to rebuild the embedded plugin, Bun:
 
 ```powershell
 .\build-installer.ps1
 ```
 
-or:
+Or manually:
 
 ```powershell
+Push-Location .\installer
 $env:GOOS = "windows"
 $env:GOARCH = "amd64"
 $env:CGO_ENABLED = "0"
-go build -trimpath -ldflags "-s -w -X main.version=0.1.1" -o dist\openshared-installer.exe .\installer
+go build -trimpath -ldflags "-s -w -X main.version=0.1.2" -o ..\dist\openshared-installer.exe .
+Pop-Location
 ```
 
 The output is `dist\openshared-installer.exe`.

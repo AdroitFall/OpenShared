@@ -33,7 +33,7 @@ const log = logger("engine")
 const AUTH_FAILURE_CODES = new Set([4001, 4003, 4004])
 
 export class Engine {
-  private readonly config: OpenSharedConfig
+  private config: OpenSharedConfig
   private readonly store: Store
   private socket?: WebSocket
   private stopped = true
@@ -139,6 +139,38 @@ export class Engine {
     await this.store.setSpace(space)
     if (this.stopped) return
     this.closeSocket("switching space")
+    this.connectNow()
+  }
+
+  async reload(next: OpenSharedConfig): Promise<void> {
+    const previousSpace = this.store.space
+    this.config = next
+    this.url = next.serverUrl
+    this.token = next.token
+    this.store.peerName = next.displayName
+    if (next.space !== previousSpace) {
+      try {
+        await this.store.setSpace(next.space)
+      } catch (error) {
+        log.warn("could not switch space from updated config:", error)
+      }
+    }
+    this.closeSocket("configuration changed")
+    this.clearTimers()
+    this.attempts = 0
+    this.awaitingSnapshot = false
+    this.peersValue = []
+    this.connectedAtValue = undefined
+    if (!next.enabled) {
+      this.stopped = true
+      this.statusValue = "disabled"
+      this.lastErrorValue = next.warnings[0] ?? "OpenShared is not configured."
+      this.emit()
+      return
+    }
+    this.stopped = false
+    this.statusValue = "connecting"
+    this.lastErrorValue = undefined
     this.connectNow()
   }
 
