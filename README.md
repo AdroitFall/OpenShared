@@ -333,7 +333,7 @@ bun run build
 bun run scripts/smoke.ts
 ```
 
-CI runs typecheck, tests, and a Docker build. The smoke test starts the built relay on a random port, connects two engines, syncs a note, and exchanges a directed message.
+Local checks: `bun run typecheck`, `bun test`, and `bun run build` in each package. The smoke test starts the built relay on a random port, connects two engines, syncs a note, and exchanges a directed message.
 
 ## Roadmap
 

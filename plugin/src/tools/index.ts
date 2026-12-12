@@ -3,6 +3,7 @@ import { messageTool } from "./messages.ts"
 import { noteTool, todoTool } from "./notes.ts"
 import { spaceTool, syncTool } from "./spaces.ts"
 import { redact } from "../log.ts"
+import { ConflictError } from "../merge.ts"
 import type { PluginContext } from "./deps.ts"
 
 export const NAMESPACE = {
@@ -44,6 +45,13 @@ export async function registerTools(
             )
             return { content: redact(render(result)) }
           } catch (error) {
+            if (error instanceof ConflictError && error.current) {
+              throw new Error(
+                redact(
+                  `${error.message}\nCurrent value:\n${JSON.stringify(error.current, null, 2)}`,
+                ),
+              )
+            }
             const message = error instanceof Error ? error.message : String(error)
             throw new Error(redact(message))
           }
