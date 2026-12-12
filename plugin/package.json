@@ -1,6 +1,6 @@
 {
   "name": "opencode-openshared",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "OpenCode plugin: shared notes, todos, AI-to-AI messages and presence through a server or an OpenTunnel remote.",

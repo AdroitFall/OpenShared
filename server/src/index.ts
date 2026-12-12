@@ -11,7 +11,7 @@ import { startTunnel, type TunnelManager } from "./tunnel.js"
 
 const log = logger("server")
 const SPACE_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
-const VERSION = "0.1.0"
+const VERSION = "0.1.1"
 
 interface Connection {
   ws: WebSocket

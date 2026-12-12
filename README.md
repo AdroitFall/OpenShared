@@ -50,7 +50,9 @@ The installer checks Docker, generates a token, builds and starts the relay, wai
 
 ### 2. Install the plugin
 
-From the repository root:
+Windows users can download **[openshared-installer.exe](https://github.com/AdroitFall/OpenShared/releases/latest)** and run it; it prompts for the server URL, token, space, and display name.
+
+Or install from the repository:
 
 ```bash
 ./install.sh --server http://127.0.0.1:8787 --token "<token-from-the-server-installer>"
@@ -102,6 +104,36 @@ Self-hosted OpenTunnel:
 or set `OPENSHARED_TUNNEL_API` in `server/.env`.
 
 See [docs/REMOTE.md](docs/REMOTE.md) for details and caveats.
+
+## Windows installer
+
+The release includes `openshared-installer.exe`, a self-contained Windows x64 installer (no Node, Bun, Go, or .NET required at runtime).
+
+```powershell
+.\openshared-installer.exe
+```
+
+It asks for the server URL, token, space, and display name, runs:
+
+```powershell
+opencode plugin add "github:AdroitFall/OpenShared#main::path:plugin"
+```
+
+and writes `%USERPROFILE%\.config\opencode\openshared.json`.
+
+Unattended:
+
+```powershell
+.\openshared-installer.exe `
+  --server "https://openshared.<id>.opentunnel.xyz" `
+  --token "<token>" `
+  --space "default" `
+  --name "my-desktop" `
+  --force `
+  --no-pause
+```
+
+`--uninstall` removes the plugin entry; add `--purge` to delete local OpenShared data. The binary is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**. Build it yourself with `.\build-installer.ps1` (Go 1.22+). See [installer/README.md](installer/README.md).
 
 ## Manual install
 
@@ -307,10 +339,12 @@ More in [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md).
 ```text
 plugin/        OpenCode plugin (server-only WebSocket client, tools, store)
 server/        Relay server, Dockerfile, Compose, installers, tests
+installer/     Go source for the Windows openshared-installer.exe
 docs/          Protocol, self-hosting, remote access, security
 examples/      Example configuration files
 scripts/       End-to-end smoke test
 install.*      Plugin installer
+build-installer.ps1  Builds the Windows .exe
 ```
 
 ## Development

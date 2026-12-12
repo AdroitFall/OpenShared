@@ -1,0 +1,395 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+)
+
+const pluginSpec = "github:AdroitFall/OpenShared#main::path:plugin"
+
+var version = "dev"
+
+type options struct {
+	server    string
+	token     string
+	space     string
+	name      string
+	configDir string
+	force     bool
+	uninstall bool
+	purge     bool
+	noPause   bool
+	help      bool
+}
+
+type config struct {
+	Mode             string `json:"mode"`
+	Space            string `json:"space"`
+	DisplayName      string `json:"displayName"`
+	Server           server `json:"server"`
+	SyncSeconds      int    `json:"syncSeconds"`
+	MessageRetention int    `json:"messageRetention"`
+	LogLevel         string `json:"logLevel"`
+}
+
+type server struct {
+	URL   string `json:"url"`
+	Token string `json:"token"`
+}
+
+func main() {
+	opts, err := parseArgs(os.Args[1:])
+	if err != nil {
+		fail(err.Error(), false)
+	}
+	if opts.help {
+		usage()
+		return
+	}
+	if opts.uninstall {
+		uninstall(opts)
+		pause(opts)
+		return
+	}
+
+	reader := bufio.NewReader(os.Stdin)
+	interactive := isTerminal()
+
+	if opts.server == "" && interactive {
+		opts.server = ask(reader, "Server URL", "http://127.0.0.1:8787")
+	}
+	if opts.token == "" && interactive {
+		opts.token = ask(reader, "Server token", "")
+	}
+	if opts.space == "" && interactive {
+		opts.space = ask(reader, "Space", "default")
+	}
+	if opts.name == "" && interactive {
+		hostname, _ := os.Hostname()
+		opts.name = ask(reader, "Display name", hostname)
+	}
+
+	if opts.server == "" {
+		fail("server URL is required. Pass --server <url>.", interactive)
+	}
+	if opts.token == "" {
+		fail("server token is required. Pass --token <token>.", interactive)
+	}
+	if opts.space == "" {
+		opts.space = "default"
+	}
+	if opts.name == "" {
+		opts.name, _ = os.Hostname()
+	}
+	if err := validateServer(opts.server); err != nil {
+		fail(err.Error(), interactive)
+	}
+	if !validSpace(opts.space) {
+		fail("space must use letters, digits, _ or - (max 64 characters).", interactive)
+	}
+
+	base, err := resolveConfigDir(opts.configDir)
+	if err != nil {
+		fail(err.Error(), interactive)
+	}
+	configPath := filepath.Join(base, "openshared.json")
+
+	if _, err := os.Stat(configPath); err == nil && !opts.force {
+		overwrite := false
+		if interactive {
+			overwrite = confirm(reader, fmt.Sprintf("%s already exists. Overwrite?", configPath))
+		}
+		if !overwrite {
+			fmt.Printf("Keeping existing %s.\nUse --force to replace it.\n", configPath)
+			pause(opts)
+			return
+		}
+	}
+
+	if err := ensureOpenCode(); err != nil {
+		fail(err.Error(), interactive)
+	}
+
+	fmt.Println("Installing the OpenShared plugin ...")
+	if output, err := runOpenCode("plugin", "add", pluginSpec); err != nil {
+		fail(fmt.Sprintf("opencode plugin add failed:\n%s", strings.TrimSpace(output)), interactive)
+	} else {
+		fmt.Println(strings.TrimSpace(output))
+	}
+
+	if err := os.MkdirAll(base, 0o700); err != nil {
+		fail(fmt.Sprintf("could not create %s: %v", base, err), interactive)
+	}
+	value := config{
+		Mode:             "server",
+		Space:            opts.space,
+		DisplayName:      opts.name,
+		Server:           server{URL: opts.server, Token: opts.token},
+		SyncSeconds:      15,
+		MessageRetention: 500,
+		LogLevel:         "info",
+	}
+	data, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		fail(err.Error(), interactive)
+	}
+	data = append(data, '\n')
+	if err := os.WriteFile(configPath, data, 0o600); err != nil {
+		fail(fmt.Sprintf("could not write %s: %v", configPath, err), interactive)
+	}
+
+	fmt.Println()
+	fmt.Println("OpenShared is configured.")
+	fmt.Printf("  config: %s\n", configPath)
+	fmt.Printf("  server: %s\n", opts.server)
+	fmt.Printf("  space:  %s\n", opts.space)
+	fmt.Println()
+	fmt.Println("Run /reload in OpenCode, then ask:")
+	fmt.Println(`  "Use openshared_sync action=doctor"`)
+	fmt.Println()
+	fmt.Println("The plugin is additive: it does not change existing notes, instructions, sessions, or tools.")
+	pause(opts)
+}
+
+func parseArgs(args []string) (options, error) {
+	var opts options
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		value := ""
+		if strings.HasPrefix(arg, "--") && strings.Contains(arg, "=") {
+			parts := strings.SplitN(arg, "=", 2)
+			arg, value = parts[0], parts[1]
+		}
+		next := func() (string, error) {
+			if value != "" {
+				return value, nil
+			}
+			if i+1 >= len(args) {
+				return "", fmt.Errorf("%s needs a value", arg)
+			}
+			i++
+			return args[i], nil
+		}
+		switch arg {
+		case "--server":
+			v, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.server = v
+		case "--token":
+			v, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.token = v
+		case "--space":
+			v, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.space = v
+		case "--name":
+			v, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.name = v
+		case "--config-dir":
+			v, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.configDir = v
+		case "--force":
+			opts.force = true
+		case "--uninstall":
+			opts.uninstall = true
+		case "--purge":
+			opts.purge = true
+		case "--no-pause":
+			opts.noPause = true
+		case "--help", "-h", "/?":
+			opts.help = true
+		default:
+			return opts, fmt.Errorf("unknown option: %s", arg)
+		}
+	}
+	return opts, nil
+}
+
+func usage() {
+	fmt.Printf("OpenShared plugin installer %s\n\n", version)
+	fmt.Println("Usage: openshared-installer.exe [options]")
+	fmt.Println()
+	fmt.Println("Without options it prompts for the server URL, token, space, and display name.")
+	fmt.Println()
+	fmt.Println("Options:")
+	fmt.Println("  --server <url>       Server URL (https://host, http://host, ws://host, wss://host)")
+	fmt.Println("  --token <token>      Shared server token")
+	fmt.Println("  --space <name>       Space/room name (default: default)")
+	fmt.Println("  --name <name>        Display name for this OpenCode instance")
+	fmt.Println("  --force              Replace an existing openshared.json")
+	fmt.Println("  --config-dir <path>  Override the OpenCode config directory")
+	fmt.Println("  --uninstall          Remove the plugin entry")
+	fmt.Println("  --purge              With --uninstall, also remove local OpenShared data")
+	fmt.Println("  --no-pause           Do not wait for Enter before exiting")
+	fmt.Println("  -h, --help           Show this help")
+	fmt.Println()
+	fmt.Println("Examples:")
+	fmt.Println(`  openshared-installer.exe --server https://openshared.example.com --token <token>`)
+	fmt.Println(`  openshared-installer.exe --uninstall --purge`)
+}
+
+func ensureOpenCode() error {
+	if _, err := exec.LookPath("opencode"); err != nil {
+		return fmt.Errorf("opencode is not on PATH. Install it first: https://opencode.ai/docs/")
+	}
+	return nil
+}
+
+func runOpenCode(args ...string) (string, error) {
+	cmd := openCodeCommand(args...)
+	output, err := cmd.CombinedOutput()
+	return string(output), err
+}
+
+func openCodeCommand(args ...string) *exec.Cmd {
+	if runtime.GOOS == "windows" {
+		parts := append([]string{"/d", "/s", "/c", "opencode"}, args...)
+		return exec.Command("cmd.exe", parts...)
+	}
+	return exec.Command("opencode", args...)
+}
+
+func resolveConfigDir(override string) (string, error) {
+	if override != "" {
+		return filepath.Abs(override)
+	}
+	if output, err := openCodeCommand("debug", "paths", "config").Output(); err == nil {
+		path := strings.TrimSpace(strings.ReplaceAll(string(output), "\r", ""))
+		if path != "" {
+			return path, nil
+		}
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("could not find the home directory: %v", err)
+	}
+	return filepath.Join(home, ".config", "opencode"), nil
+}
+
+func uninstall(opts options) {
+	if err := ensureOpenCode(); err != nil {
+		fail(err.Error(), isTerminal())
+	}
+	fmt.Println("Removing the OpenShared plugin entry ...")
+	if output, err := runOpenCode("plugin", "remove", pluginSpec); err != nil {
+		fmt.Printf("warning: %s\n", strings.TrimSpace(output))
+	} else if strings.TrimSpace(output) != "" {
+		fmt.Println(strings.TrimSpace(output))
+	}
+	if opts.purge {
+		base, err := resolveConfigDir(opts.configDir)
+		if err != nil {
+			fail(err.Error(), isTerminal())
+		}
+		for _, path := range []string{
+			filepath.Join(base, "openshared"),
+			filepath.Join(base, "plugins", "opencode-openshared"),
+		} {
+			if err := os.RemoveAll(path); err != nil {
+				fmt.Printf("warning: could not remove %s: %v\n", path, err)
+			}
+		}
+		fmt.Println("Removed local OpenShared data.")
+	} else {
+		fmt.Println("Local OpenShared data was kept (use --purge to remove it).")
+	}
+}
+
+func validateServer(value string) error {
+	parsed, err := url.Parse(strings.TrimSpace(value))
+	if err != nil {
+		return fmt.Errorf("invalid server URL: %v", err)
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "http", "https", "ws", "wss":
+	default:
+		return fmt.Errorf("server URL must start with http://, https://, ws:// or wss://")
+	}
+	if parsed.Host == "" {
+		return fmt.Errorf("server URL needs a host")
+	}
+	return nil
+}
+
+func validSpace(value string) bool {
+	if len(value) == 0 || len(value) > 64 {
+		return false
+	}
+	for index, char := range value {
+		letter := (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z')
+		digit := char >= '0' && char <= '9'
+		if !letter && !digit && char != '_' && char != '-' {
+			return false
+		}
+		if index == 0 && (char == '_' || char == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func isTerminal() bool {
+	info, err := os.Stdin.Stat()
+	if err != nil {
+		return false
+	}
+	return (info.Mode() & os.ModeCharDevice) != 0
+}
+
+func ask(reader *bufio.Reader, label, fallback string) string {
+	if fallback != "" {
+		fmt.Printf("%s [%s]: ", label, fallback)
+	} else {
+		fmt.Printf("%s: ", label)
+	}
+	value, _ := reader.ReadString('\n')
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return fallback
+	}
+	return value
+}
+
+func confirm(reader *bufio.Reader, label string) bool {
+	fmt.Printf("%s [y/N]: ", label)
+	value, _ := reader.ReadString('\n')
+	value = strings.ToLower(strings.TrimSpace(value))
+	return value == "y" || value == "yes"
+}
+
+func pause(opts options) {
+	if opts.noPause || !isTerminal() {
+		return
+	}
+	fmt.Print("\nPress Enter to close ...")
+	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+}
+
+func fail(message string, wait bool) {
+	fmt.Fprintln(os.Stderr, "Error:", message)
+	if wait {
+		fmt.Print("\nPress Enter to close ...")
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+	}
+	os.Exit(1)
+}
