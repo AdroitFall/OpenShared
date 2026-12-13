@@ -1,0 +1,15 @@
+blank_issues_enabled: false
+
+contact_links:
+  - name: Setup troubleshooting
+    url: https://github.com/AdroitFall/OpenShared/blob/main/docs/TROUBLESHOOTING.md
+    about: Known installation, TUI, OpenTunnel, token, and clipboard problems.
+  - name: Installation guide
+    url: https://github.com/AdroitFall/OpenShared#install-the-plugin
+    about: Windows installer, one-command installers, and manual plugin files.
+  - name: OpenCode documentation
+    url: https://opencode.ai/docs/
+    about: OpenCode configuration, plugins, and TUI documentation.
+  - name: Releases
+    url: https://github.com/AdroitFall/OpenShared/releases
+    about: Download the latest installer and read release notes.

@@ -1,4 +1,4 @@
-name: Setup issue
+name: Setup problem
 description: Report a problem installing OpenShared, connecting to the relay, or using the TUI controls.
 title: "[setup] "
 labels: ["bug"]
