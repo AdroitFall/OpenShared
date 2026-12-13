@@ -1,6 +1,6 @@
 {
   "name": "opencode-openshared",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "private": true,
   "type": "module",
   "description": "OpenCode plugin: shared notes, todos, AI-to-AI messages, presence, and a TUI settings command.",

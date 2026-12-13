@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7
+
+- Sidebar controls now act on mouse release, so the dialog no longer closes immediately from the same click.
+- Clicking the OpenTunnel URL copies it and keeps the dialog open with a confirmation and a Close action.
+- Added the TUI source + fallback packaging fix from 0.1.6.
+
 ## 0.1.6
 
 - Fixed a TUI load failure caused by the pre-bundled TUI importing `@opentui/solid`.
