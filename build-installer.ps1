@@ -29,7 +29,7 @@ $env:CGO_ENABLED = "0"
 
 Push-Location (Join-Path $Root "installer")
 try {
-  go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=0.1.3" -o (Join-Path $Root "dist\openshared-installer.exe") .
+  go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=0.1.4" -o (Join-Path $Root "dist\openshared-installer.exe") .
   if ($LASTEXITCODE -ne 0) { throw "go build failed" }
 
   $exe = Join-Path $Root "dist\openshared-installer.exe"

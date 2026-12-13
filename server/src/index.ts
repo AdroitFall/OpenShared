@@ -1,4 +1,4 @@
-import { createServer } from "node:http"
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { randomUUID } from "node:crypto"
 import { WebSocket, WebSocketServer } from "ws"
 import { isAuthorized } from "./auth.js"
@@ -7,11 +7,11 @@ import { addSecret, configureLogging, logger } from "./log.js"
 import { RoomStore } from "./persist.js"
 import { PROTOCOL_VERSION, type ClientOp, type ClientWireMessage, type PeerInfo } from "./protocol.js"
 import { Room, RoomError } from "./room.js"
-import { startTunnel, type TunnelManager } from "./tunnel.js"
+import { startTunnel, type TunnelManager, type TunnelStatus } from "./tunnel.js"
 
 const log = logger("server")
 const SPACE_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
-const VERSION = "0.1.3"
+const VERSION = "0.1.4"
 
 interface Connection {
   ws: WebSocket
@@ -49,8 +49,71 @@ function main(): void {
   const startedAt = Date.now()
   let shuttingDown = false
 
+  const tunnelStatus = (): TunnelStatus => tunnel?.status() ?? { enabled: false, state: "off" }
+
+  const enableTunnel = async (api?: string): Promise<TunnelStatus> => {
+    const current = tunnel?.status()
+    if (current && current.enabled && current.state !== "closed" && current.state !== "error") {
+      return current
+    }
+    if (tunnel) await tunnel.close()
+    tunnel = startTunnel({
+      config: {
+        enabled: true,
+        route: config.tunnel.route,
+        api: api ?? config.tunnel.api,
+      },
+      port: config.port,
+    })
+    return tunnelStatus()
+  }
+
+  const disableTunnel = async (): Promise<TunnelStatus> => {
+    if (tunnel) {
+      await tunnel.close()
+      tunnel = undefined
+    }
+    return tunnelStatus()
+  }
+
+  const handleTunnelApi = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const header = req.headers.authorization
+    const token =
+      typeof header === "string" && header.toLowerCase().startsWith("bearer ")
+        ? header.slice("bearer ".length).trim()
+        : ""
+    if (!isAuthorized(token, config.token, config.allowInsecure)) {
+      sendJson(res, 401, { ok: false, error: "unauthorized" })
+      return
+    }
+    try {
+      if (req.method === "GET") {
+        sendJson(res, 200, { ok: true, tunnel: tunnelStatus() })
+        return
+      }
+      if (req.method === "DELETE") {
+        sendJson(res, 200, { ok: true, tunnel: await disableTunnel() })
+        return
+      }
+      if (req.method === "POST") {
+        const body = await readJson(req)
+        const api = typeof body.api === "string" ? body.api : undefined
+        sendJson(res, 200, { ok: true, tunnel: await enableTunnel(api) })
+        return
+      }
+      sendJson(res, 405, { ok: false, error: "method not allowed" })
+    } catch (error) {
+      log.error("tunnel API failed:", error)
+      sendJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`)
+    if (url.pathname === "/api/tunnel") {
+      void handleTunnelApi(req, res)
+      return
+    }
     if (url.pathname === "/health") {
       res.writeHead(200, {
         "content-type": "application/json; charset=utf-8",
@@ -65,7 +128,7 @@ function main(): void {
           uptime: Math.floor((Date.now() - startedAt) / 1000),
           rooms: rooms.all().length,
           connections: connections.size,
-          tunnel: tunnel?.status() ?? { enabled: false, state: "off" },
+          tunnel: tunnelStatus(),
         }),
       )
       return
@@ -445,7 +508,7 @@ function main(): void {
     }
     await new Promise<void>((resolve) => server.close(() => resolve()))
     await rooms.flush()
-    await tunnel?.close()
+    await disableTunnel()
     log.info("stopped")
     process.exit(0)
   }
@@ -465,6 +528,30 @@ function main(): void {
       log.error("could not start the server:", error)
       process.exit(1)
     })
+}
+
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    size += buffer.length
+    if (size > 64 * 1024) throw new Error("request body is too large")
+    chunks.push(buffer)
+  }
+  if (size === 0) return {}
+  const value = JSON.parse(Buffer.concat(chunks).toString("utf8"))
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
+}
+
+function sendJson(res: ServerResponse, status: number, value: unknown): void {
+  if (res.headersSent) return
+  res.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+  })
+  res.end(JSON.stringify(value))
 }
 
 main()

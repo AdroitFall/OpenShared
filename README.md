@@ -136,7 +136,11 @@ From another OpenCode instance with the same server and space, ask it to list sh
 
 ## Remote access through OpenTunnel
 
-`opencode pair --remote` exposes the OpenCode server through OpenTunnel. OpenShared's `--remote` option uses the same OpenTunnel service, but it exposes the **OpenShared relay**, not your OpenCode API. They are separate tunnels and separate security surfaces.
+`opencode pair --remote` exposes the OpenCode server through OpenTunnel. OpenShared uses the same OpenTunnel service, but it exposes the **OpenShared relay**, not your OpenCode API. They are separate tunnels and separate security surfaces.
+
+From OpenCode, open the command palette and choose **OpenShared: OpenTunnel remote access**, then **Enable remote access**. OpenShared asks its relay server to start the tunnel, waits for the certificate, and shows the public URL. **Disable remote access** closes it again. No server restart is needed.
+
+You can also enable it when starting the server:
 
 ```bash
 cd server
@@ -158,6 +162,19 @@ Self-hosted OpenTunnel:
 ```
 
 or set `OPENSHARED_TUNNEL_API` in `server/.env`.
+
+## Relay API
+
+The TUI command uses an authenticated endpoint on the relay:
+
+```text
+GET    /api/tunnel   -> { ok, tunnel: { enabled, state, url?, route?, error? } }
+POST   /api/tunnel   -> enable (body may contain {"api": "https://tunnel.example.com"})
+DELETE /api/tunnel   -> disable
+Authorization: Bearer <OPENSHARED_TOKEN>
+```
+
+`POST` returns immediately with `state: "connecting"`; poll `GET` until `ready` or `error`. The TUI does this and shows the public URL. `/health` exposes the same tunnel status without authentication.
 
 See [docs/REMOTE.md](docs/REMOTE.md) for details and caveats.
 

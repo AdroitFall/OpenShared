@@ -58,6 +58,53 @@ function validUrl(value: string): boolean {
   }
 }
 
+function apiURL(server: string, path: string): URL {
+  const url = new URL(server)
+  if (url.protocol === "ws:") url.protocol = "http:"
+  if (url.protocol === "wss:") url.protocol = "https:"
+  url.pathname = path
+  url.search = ""
+  url.hash = ""
+  return url
+}
+
+interface TunnelStatus {
+  enabled: boolean
+  state: "off" | "connecting" | "ready" | "error" | "closed"
+  url?: string
+  route?: string
+  error?: string
+}
+
+async function tunnelRequest(settings: Settings, method: "GET" | "POST" | "DELETE"): Promise<TunnelStatus> {
+  const server = settings.server?.url?.trim()
+  const token = settings.server?.token?.trim()
+  if (!server) throw new Error("Set the server URL first with OpenShared: Configure server.")
+  if (!token) throw new Error("Set the server token first with OpenShared: Configure server.")
+  const response = await fetch(apiURL(server, "/api/tunnel"), {
+    method,
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: method === "POST" ? "{}" : undefined,
+  })
+  const data = (await response.json().catch(() => ({}))) as {
+    ok?: boolean
+    error?: string
+    tunnel?: TunnelStatus
+  }
+  if (!response.ok || data.ok === false) {
+    throw new Error(data.error ?? `The server returned HTTP ${response.status}.`)
+  }
+  if (!data.tunnel) throw new Error("The server did not return a tunnel status.")
+  return data.tunnel
+}
+
+function describeTunnel(status: TunnelStatus): string {
+  if (!status.enabled) return "Remote access is off."
+  if (status.state === "ready" && status.url) return `Remote access is ready:\n${status.url}`
+  if (status.state === "error") return `Remote access failed: ${status.error ?? "unknown error"}`
+  return `Remote access is ${status.state}${status.route ? ` (route ${status.route})` : ""}.`
+}
+
 export default Plugin.define({
   id: "openshared.tui",
   setup(context) {
@@ -154,6 +201,91 @@ export default Plugin.define({
       })
     }
 
+    const remote = async (): Promise<void> => {
+      const current = readSettings(file)
+      const action = await context.ui.dialog.select({
+        title: "OpenTunnel remote access",
+        options: [
+          {
+            title: "Enable remote access",
+            value: "enable",
+            description: "Start an OpenTunnel route and get a public URL for the relay.",
+          },
+          {
+            title: "Disable remote access",
+            value: "disable",
+            description: "Close the public route. Local access keeps working.",
+          },
+          {
+            title: "Show tunnel status",
+            value: "status",
+            description: "Check whether the relay is reachable through OpenTunnel.",
+          },
+        ],
+      })
+      if (!action) return
+      try {
+        if (action === "disable") {
+          const result = await tunnelRequest(current, "DELETE")
+          context.ui.toast.show({
+            title: "OpenShared",
+            message: describeTunnel(result),
+            variant: result.state === "error" ? "error" : "success",
+            duration: 8000,
+          })
+          return
+        }
+        if (action === "status") {
+          const result = await tunnelRequest(current, "GET")
+          context.ui.toast.show({
+            title: "OpenShared",
+            message: describeTunnel(result),
+            variant: result.state === "error" ? "error" : "info",
+            duration: 10000,
+          })
+          return
+        }
+
+        context.ui.toast.show({
+          title: "OpenShared",
+          message: "Starting OpenTunnel… this can take a minute for the certificate.",
+          duration: 5000,
+        })
+        let result = await tunnelRequest(current, "POST")
+        const deadline = Date.now() + 120_000
+        while (result.state === "connecting" && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 2000))
+          result = await tunnelRequest(current, "GET")
+        }
+        if (result.state === "error") {
+          throw new Error(result.error ?? "OpenTunnel failed to start.")
+        }
+        if (result.state === "ready" && result.url) {
+          try {
+            await context.ui.dialog.alert({
+              title: "OpenTunnel is ready",
+              message: `Public URL:\n\n${result.url}\n\nUse this URL in other OpenCode instances, or run the installer with this server URL.`,
+            })
+          } catch {
+            // A toast is enough if the dialog is unavailable.
+          }
+        }
+        context.ui.toast.show({
+          title: "OpenShared",
+          message: describeTunnel(result),
+          variant: result.state === "ready" ? "success" : "warning",
+          duration: 12000,
+        })
+      } catch (error) {
+        context.ui.toast.show({
+          title: "OpenShared",
+          message: error instanceof Error ? error.message : String(error),
+          variant: "error",
+          duration: 12000,
+        })
+      }
+    }
+
     context.keymap.layer(() => ({
       mode: "global",
       priority: 10,
@@ -166,6 +298,14 @@ export default Plugin.define({
           slash: { name: "openshared" },
           suggested: true,
           run: configure,
+        },
+        {
+          id: "openshared.tunnel",
+          title: "OpenShared: OpenTunnel remote access",
+          group: "OpenShared",
+          palette: true,
+          suggested: true,
+          run: remote,
         },
         {
           id: "openshared.status",

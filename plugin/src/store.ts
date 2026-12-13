@@ -41,7 +41,7 @@ interface SettingsState {
   space?: string
 }
 
-const VERSION = "0.1.3"
+const VERSION = "0.1.4"
 const SPACE_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 
 function emptySpace(space: string): SpaceState {

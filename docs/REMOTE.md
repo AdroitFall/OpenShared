@@ -9,7 +9,23 @@ They are independent:
 
 You can use one, both, or neither.
 
-## Enable it
+## Enable from the OpenCode TUI
+
+With the relay URL and token configured, open the command palette and choose **OpenShared: OpenTunnel remote access**. Select **Enable remote access**. The command calls the relay's authenticated `/api/tunnel` endpoint, waits for the certificate, and shows the public URL. **Disable remote access** closes the route again.
+
+This is the same OpenTunnel system, controlled at runtime; the server does not need a restart.
+
+The command calls:
+
+```text
+GET    /api/tunnel
+POST   /api/tunnel
+DELETE /api/tunnel
+```
+
+with `Authorization: Bearer <OPENSHARED_TOKEN>`. `POST` returns `connecting`; the TUI polls until `ready` and shows the URL. The server's `/health` exposes the same status without authentication.
+
+## Enable at server startup
 
 ```bash
 cd server

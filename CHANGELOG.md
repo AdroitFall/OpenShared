@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4
+
+- Added OpenTunnel remote access to the OpenCode TUI: **OpenShared: OpenTunnel remote access**.
+- Added authenticated server endpoints for enabling, disabling, and checking the tunnel at runtime.
+- The TUI shows the public URL as soon as the tunnel certificate is ready.
+- The installer remains a polished fixed-size GUI.
+
 ## 0.1.3
 
 - The Windows installer is now a native graphical window instead of a terminal prompt.

@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: openshared-server:0.1.3
+    image: openshared-server:0.1.4
     env_file:
       - .env
     environment:
