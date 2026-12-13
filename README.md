@@ -366,6 +366,8 @@ From another machine, the default Compose mapping only listens on `127.0.0.1`. C
 
 **Remote URL does not appear** — certificate issuance can take a minute. Check `docker compose logs -f` and `/health`; `tunnel.state` stays `connecting` until the route is ready. If the server volume is deleted, the tunnel identity and URL are lost.
 
+Known setup problems and fixes: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
 More in [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md).
 
 ## Repository layout

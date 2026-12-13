@@ -1,0 +1,76 @@
+name: Setup issue
+description: Report a problem installing OpenShared, connecting to the relay, or using the TUI controls.
+title: "[setup] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a setup issue. Please include the versions and logs below so it can be reproduced.
+  - type: input
+    id: opencode-version
+    attributes:
+      label: OpenCode version
+      description: Output of `opencode --version`.
+      placeholder: opencode v2.5.1
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: OpenShared version
+      description: The version in the installer filename or the release tag.
+      placeholder: v0.1.7
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - WSL
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      options:
+        - Local relay
+        - OpenTunnel
+        - Server not configured yet
+        - Plugin/TUI only
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: What you clicked or ran, what you expected, and what happened instead.
+      placeholder: I clicked OpenTunnel remote access and the dialog...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: |
+        Include the matching lines from `~/.local/share/opencode/log/opencode.log`.
+        Remove tokens, prompts, and other sensitive data.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I fully quit and reopened OpenCode after installing or updating.
+          required: true
+        - label: I checked docs/TROUBLESHOOTING.md.
+          required: true
+        - label: I removed tokens and other secrets from the logs.
+          required: true
