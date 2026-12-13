@@ -1,12 +1,12 @@
 {
   "name": "opencode-openshared",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "type": "module",
   "description": "OpenCode plugin: shared notes, todos, AI-to-AI messages, presence, and a TUI settings command.",
   "exports": {
     ".": "./src/index.ts",
-    "./tui": "./src/tui.ts"
+    "./tui": "./src/tui.tsx"
   },
   "files": [
     "src"
@@ -19,11 +19,19 @@
   "dependencies": {
     "@opencode/plugin": "^2.5.1"
   },
+  "peerDependencies": {
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0",
+    "solid-js": "^1.9.0"
+  },
   "devDependencies": {
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0",
     "@types/node": "^24.12.2",
+    "@types/ws": "^8.18.0",
     "bun-types": "^1.3.0",
+    "solid-js": "^1.9.0",
     "typescript": "^5.8.2",
-    "ws": "^8.18.0",
-    "@types/ws": "^8.18.0"
+    "ws": "^8.18.0"
   }
 }

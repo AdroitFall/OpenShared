@@ -1,7 +1,8 @@
+import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, hostname } from "node:os"
 import { join } from "node:path"
-import { Plugin } from "@opencode/plugin/tui"
+import { Plugin, usePlugin } from "@opencode/plugin/tui"
 
 interface Settings {
   mode?: string
@@ -47,6 +48,27 @@ function writeSettings(file: string, value: Settings): void {
       // ignore
     }
   }
+}
+
+function copyText(context: { renderer: { copyToClipboardOSC52(text: string): boolean } }, text: string): boolean {
+  try {
+    if (context.renderer.copyToClipboardOSC52(text)) return true
+  } catch {
+    // Fall through to the platform clipboard.
+  }
+  try {
+    if (process.platform === "win32") {
+      execFileSync("clip.exe", [], { input: text })
+      return true
+    }
+    if (process.platform === "darwin") {
+      execFileSync("pbcopy", [], { input: text })
+      return true
+    }
+  } catch {
+    // No platform clipboard available.
+  }
+  return false
 }
 
 function validUrl(value: string): boolean {
@@ -103,6 +125,28 @@ function describeTunnel(status: TunnelStatus): string {
   if (status.state === "ready" && status.url) return `Remote access is ready:\n${status.url}`
   if (status.state === "error") return `Remote access failed: ${status.error ?? "unknown error"}`
   return `Remote access is ${status.state}${status.route ? ` (route ${status.route})` : ""}.`
+}
+
+function Sidebar() {
+  const context = usePlugin()
+
+  return (
+    <box flexDirection="column">
+      <box flexDirection="row" gap={1}>
+        <text fg={context.theme.text.base}>{"OpenShared"}</text>
+        <text fg={context.theme.text.base}>{"· /openshared"}</text>
+      </box>
+      <box flexDirection="row" gap={1} onMouseDown={() => context.keymap.dispatch("openshared.settings")}>
+        <text fg={context.theme.text.base}>{"Configure server"}</text>
+      </box>
+      <box flexDirection="row" gap={1} onMouseDown={() => context.keymap.dispatch("openshared.tunnel")}>
+        <text fg={context.theme.text.base}>{"OpenTunnel remote access"}</text>
+      </box>
+      <box flexDirection="row" gap={1} onMouseDown={() => context.keymap.dispatch("openshared.status")}>
+        <text fg={context.theme.text.base}>{"Show status"}</text>
+      </box>
+    </box>
+  )
 }
 
 export default Plugin.define({
@@ -261,14 +305,42 @@ export default Plugin.define({
           throw new Error(result.error ?? "OpenTunnel failed to start.")
         }
         if (result.state === "ready" && result.url) {
-          try {
-            await context.ui.dialog.alert({
-              title: "OpenTunnel is ready",
-              message: `Public URL:\n\n${result.url}\n\nUse this URL in other OpenCode instances, or run the installer with this server URL.`,
-            })
-          } catch {
-            // A toast is enough if the dialog is unavailable.
-          }
+          const publicURL = result.url
+          await new Promise<void>((resolve) => {
+            let settled = false
+            const finish = () => {
+              if (settled) return
+              settled = true
+              resolve()
+            }
+            context.ui.dialog.show(
+              () => (
+                <box flexDirection="column" gap={1} padding={1}>
+                  <text fg={context.theme.text.base}>{"OpenTunnel is ready"}</text>
+                  <box
+                    flexDirection="row"
+                    gap={1}
+                    onMouseDown={() => {
+                      const copied = copyText(context, publicURL)
+                      context.ui.toast.show({
+                        title: "OpenShared",
+                        message: copied ? "Public URL copied to the clipboard." : "Could not copy to the clipboard.",
+                        variant: copied ? "success" : "error",
+                        duration: 6000,
+                      })
+                      context.ui.dialog.clear()
+                      finish()
+                    }}
+                  >
+                    <text fg={context.theme.text.base}>{publicURL}</text>
+                  </box>
+                  <text fg={context.theme.text.base}>{"Click the URL to copy it."}</text>
+                </box>
+              ),
+              finish,
+            )
+            context.ui.dialog.set({ size: "large", centered: true })
+          })
         }
         context.ui.toast.show({
           title: "OpenShared",
@@ -285,6 +357,11 @@ export default Plugin.define({
         })
       }
     }
+
+    context.ui.slot({
+      append: "sidebar.content",
+      render: () => <Sidebar />,
+    })
 
     context.keymap.layer(() => ({
       mode: "global",

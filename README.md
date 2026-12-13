@@ -27,7 +27,7 @@ There is no peer-to-peer listener in the plugin. Every OpenCode instance dials o
 - **Optional remote access** — expose the relay through [OpenTunnel](https://github.com/anomalyco/opentunnel), the same system `opencode pair --remote` uses.
 - **Docker or bare metal** — Dockerfile, Compose file, installers, and manual instructions.
 - **Additive by design** — its own tool namespace and its own data directory.
-- **In-app settings** — `/openshared` or **Command Palette → OpenShared: Configure server** changes the URL, token, space, and display name at any time.
+- **In-app controls** — `/openshared`, the command palette, and clickable rows in a session's right sidebar change the server, enable OpenTunnel, and show status at any time.
 
 ## Install the plugin
 
@@ -138,7 +138,7 @@ From another OpenCode instance with the same server and space, ask it to list sh
 
 `opencode pair --remote` exposes the OpenCode server through OpenTunnel. OpenShared uses the same OpenTunnel service, but it exposes the **OpenShared relay**, not your OpenCode API. They are separate tunnels and separate security surfaces.
 
-From OpenCode, open the command palette and choose **OpenShared: OpenTunnel remote access**, then **Enable remote access**. OpenShared asks its relay server to start the tunnel, waits for the certificate, and shows the public URL. **Disable remote access** closes it again. No server restart is needed.
+From OpenCode, open the command palette and choose **OpenShared: OpenTunnel remote access**, then **Enable remote access** — or use the same controls in the right sidebar of a session. OpenShared asks its relay server to start the tunnel, waits for the certificate, and shows the public URL. **Click the URL in the ready dialog to copy it to the clipboard.** **Disable remote access** closes it again. No server restart is needed.
 
 You can also enable it when starting the server:
 

@@ -15,7 +15,7 @@ $TuiBundle = Join-Path $EmbeddedDir "tui.js"
 if (Get-Command bun -ErrorAction SilentlyContinue) {
   bun build (Join-Path $Root "plugin\src\index.ts") --target=node --format=esm --minify --outfile $ServerBundle
   if ($LASTEXITCODE -ne 0) { throw "bun build (server) failed" }
-  bun build (Join-Path $Root "plugin\src\tui.ts") --target=node --format=esm --minify --external "@opencode/plugin/tui" --outfile $TuiBundle
+  bun build (Join-Path $Root "plugin\src\tui.tsx") --target=node --format=esm --minify --external "@opencode/plugin/tui" --external "@opentui/solid/*" --external "solid-js/*" --external "@opentui/core" --outfile $TuiBundle
   if ($LASTEXITCODE -ne 0) { throw "bun build (TUI) failed" }
   Write-Host "Bundled plugin: $ServerBundle"
   Write-Host "Bundled TUI:    $TuiBundle"
@@ -29,7 +29,7 @@ $env:CGO_ENABLED = "0"
 
 Push-Location (Join-Path $Root "installer")
 try {
-  go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=0.1.4" -o (Join-Path $Root "dist\openshared-installer.exe") .
+  go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=0.1.5" -o (Join-Path $Root "dist\openshared-installer.exe") .
   if ($LASTEXITCODE -ne 0) { throw "go build failed" }
 
   $exe = Join-Path $Root "dist\openshared-installer.exe"

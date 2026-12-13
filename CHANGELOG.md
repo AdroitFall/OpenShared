@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5
+
+- Added OpenShared controls to the right sidebar of an OpenCode session.
+- Configure server, OpenTunnel remote access, and Show status are now clickable rows in the session sidebar.
+- The public OpenTunnel URL in the ready dialog is clickable and copies to the clipboard.
+- Clipboard falls back to the platform clipboard when OSC52 is unavailable.
+
 ## 0.1.4
 
 - Added OpenTunnel remote access to the OpenCode TUI: **OpenShared: OpenTunnel remote access**.

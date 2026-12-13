@@ -76,7 +76,7 @@ Push-Location .\installer
 $env:GOOS = "windows"
 $env:GOARCH = "amd64"
 $env:CGO_ENABLED = "0"
-go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=0.1.4" -o ..\dist\openshared-installer.exe .
+go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=0.1.5" -o ..\dist\openshared-installer.exe .
 go run github.com/tc-hib/go-winres@v0.3.3 patch --in winres\winres.json --no-backup ..\dist\openshared-installer.exe
 Pop-Location
 ```

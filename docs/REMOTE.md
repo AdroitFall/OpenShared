@@ -11,7 +11,7 @@ You can use one, both, or neither.
 
 ## Enable from the OpenCode TUI
 
-With the relay URL and token configured, open the command palette and choose **OpenShared: OpenTunnel remote access**. Select **Enable remote access**. The command calls the relay's authenticated `/api/tunnel` endpoint, waits for the certificate, and shows the public URL. **Disable remote access** closes the route again.
+With the relay URL and token configured, use the **OpenShared** rows in the right sidebar of a session, or open the command palette and choose **OpenShared: OpenTunnel remote access**. Select **Enable remote access**. The command calls the relay's authenticated `/api/tunnel` endpoint, waits for the certificate, and shows the public URL; click the URL to copy it. **Disable remote access** closes the route again.
 
 This is the same OpenTunnel system, controlled at runtime; the server does not need a restart.
 

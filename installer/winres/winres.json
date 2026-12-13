@@ -9,7 +9,7 @@
       "0409": {
         "identity": {
           "name": "OpenShared.Installer",
-          "version": "0.1.4.0"
+          "version": "0.1.5.0"
         },
         "description": "OpenShared plugin installer",
         "minimum-os": "win7",
@@ -33,20 +33,20 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "0.1.4.0",
-          "product_version": "0.1.4.0"
+          "file_version": "0.1.5.0",
+          "product_version": "0.1.5.0"
         },
         "info": {
           "0409": {
             "Comments": "Self-contained OpenShared plugin installer for OpenCode",
             "CompanyName": "AdroitFall",
             "FileDescription": "OpenShared Installer",
-            "FileVersion": "0.1.4",
+            "FileVersion": "0.1.5",
             "InternalName": "openshared-installer",
             "LegalCopyright": "MIT License",
             "OriginalFilename": "openshared-installer.exe",
             "ProductName": "OpenShared",
-            "ProductVersion": "0.1.4"
+            "ProductVersion": "0.1.5"
           }
         }
       }
