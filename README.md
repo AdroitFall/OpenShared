@@ -362,6 +362,8 @@ From another machine, the default Compose mapping only listens on `127.0.0.1`. C
 
 **A write was rejected with a conflict** — another peer changed the note. Read it again with `openshared_notes action=get`, merge the body, and write with the current `rev`.
 
+**TUI commands missing or "plugin operation failed" after an update** — fully quit and reopen OpenCode. `opencode reload` refreshes the server config but does not replace an already-loaded TUI plugin entrypoint. Version 0.1.6 ships the TUI source and a safe fallback for cached entries.
+
 **Remote URL does not appear** — certificate issuance can take a minute. Check `docker compose logs -f` and `/health`; `tunnel.state` stays `connecting` until the route is ready. If the server volume is deleted, the tunnel identity and URL are lost.
 
 More in [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md).

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6
+
+- Fixed a TUI load failure caused by the pre-bundled TUI importing `@opentui/solid`.
+- The installed package now ships the TUI source (`tui.tsx`), which OpenCode transpiles with its own runtime.
+- A command-only TUI fallback (`tui.js`) is included for sessions that cached the old entrypoint; restart OpenCode to load the full sidebar version.
+
 ## 0.1.5
 
 - Added OpenShared controls to the right sidebar of an OpenCode session.

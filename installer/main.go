@@ -24,8 +24,11 @@ const pluginSpec = "github:AdroitFall/OpenShared#main::path:plugin"
 //go:embed embedded/server.js
 var serverJS []byte
 
+//go:embed embedded/tui.tsx
+var tuiTSX []byte
+
 //go:embed embedded/tui.js
-var tuiJS []byte
+var tuiFallbackJS []byte
 
 //go:embed embedded/package.json
 var packageJSON []byte
@@ -477,7 +480,8 @@ func installCore(opts options) (installResult, error) {
 	for name, data := range map[string][]byte{
 		"package.json": packageJSON,
 		"server.js":    serverJS,
-		"tui.js":       tuiJS,
+		"tui.tsx":      tuiTSX,
+		"tui.js":       tuiFallbackJS,
 	} {
 		if err := os.WriteFile(filepath.Join(packageDir, name), data, 0o644); err != nil {
 			return installResult{}, fmt.Errorf("could not write %s: %v", filepath.Join(packageDir, name), err)
