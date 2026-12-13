@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+
+- The Windows installer is now a native graphical window instead of a terminal prompt.
+- Install, update, uninstall, optional data removal, and config-folder shortcuts are buttons in the window.
+- The installer still does not ask for a server URL; configure it later with `/openshared`.
+- Added `--silent` for scripted installs.
+- Added native Win32 window support through `github.com/lxn/walk`.
+
 ## 0.1.2
 
 - Added `/openshared` and “OpenShared: Configure server” to the OpenCode TUI for setting the server URL, token, space, and display name at any time.

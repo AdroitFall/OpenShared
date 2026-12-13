@@ -1,16 +1,22 @@
 package main
 
 import (
-	"bufio"
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"image"
+	_ "image/png"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/lxn/walk"
+	. "github.com/lxn/walk/declarative"
+	"github.com/lxn/win"
 )
 
 const pluginSpec = "github:AdroitFall/OpenShared#main::path:plugin"
@@ -23,6 +29,12 @@ var tuiJS []byte
 
 //go:embed embedded/package.json
 var packageJSON []byte
+
+//go:embed embedded/header.png
+var headerPNG []byte
+
+//go:embed embedded/icon.png
+var iconPNG []byte
 
 var version = "dev"
 
@@ -54,117 +66,306 @@ type server struct {
 	Token string `json:"token"`
 }
 
+type installResult struct {
+	base        string
+	packageDir  string
+	configPath  string
+	wroteConfig bool
+}
+
 func main() {
-	opts, err := parseArgs(os.Args[1:])
-	if err != nil {
-		fail(err.Error(), false)
-	}
-	if opts.help {
-		usage()
+	if hasArg("--help") || hasArg("-h") {
+		// A windowsgui executable has no console, but --help can still be
+		// useful in a terminal via `start /wait` or redirected handles.
+		showHelpDialog()
 		return
 	}
-	if opts.uninstall {
-		uninstall(opts)
-		pause(opts)
-		return
-	}
-
-	reader := bufio.NewReader(os.Stdin)
-	interactive := isTerminal()
-
-	if opts.space == "" {
-		opts.space = "default"
-	}
-	if opts.name == "" {
-		opts.name, _ = os.Hostname()
-	}
-	if opts.server != "" {
-		if err := validateServer(opts.server); err != nil {
-			fail(err.Error(), interactive)
+	if hasArg("--silent") {
+		opts, err := parseArgs(os.Args[1:])
+		if err != nil {
+			os.Exit(2)
 		}
-	}
-	if !validSpace(opts.space) {
-		fail("space must use letters, digits, _ or - (max 64 characters).", interactive)
-	}
-
-	base, err := resolveConfigDir(opts.configDir)
-	if err != nil {
-		fail(err.Error(), interactive)
-	}
-	configPath := filepath.Join(base, "openshared.json")
-
-	if _, err := os.Stat(configPath); err == nil && !opts.force {
-		overwrite := false
-		if interactive {
-			overwrite = confirm(reader, fmt.Sprintf("%s already exists. Overwrite?", configPath))
-		}
-		if !overwrite {
-			fmt.Printf("Keeping existing %s.\nUse --force to replace it.\n", configPath)
-			pause(opts)
+		if opts.uninstall {
+			if err := uninstallCore(opts); err != nil {
+				os.Exit(1)
+			}
 			return
 		}
+		if _, err := installCore(opts); err != nil {
+			os.Exit(1)
+		}
+		return
 	}
+	runGUI()
+}
 
-	if err := os.MkdirAll(base, 0o700); err != nil {
-		fail(fmt.Sprintf("could not create %s: %v", base, err), interactive)
-	}
-	pluginsDir := filepath.Join(base, "plugins")
-	packageDir := filepath.Join(pluginsDir, "opencode-openshared")
-	if err := os.MkdirAll(packageDir, 0o700); err != nil {
-		fail(fmt.Sprintf("could not create %s: %v", packageDir, err), interactive)
-	}
-	for name, data := range map[string][]byte{
-		"package.json": packageJSON,
-		"server.js":    serverJS,
-		"tui.js":       tuiJS,
-	} {
-		if err := os.WriteFile(filepath.Join(packageDir, name), data, 0o644); err != nil {
-			fail(fmt.Sprintf("could not write %s: %v", filepath.Join(packageDir, name), err), interactive)
+func hasArg(name string) bool {
+	for _, arg := range os.Args[1:] {
+		if arg == name || strings.HasPrefix(arg, name+"=") {
+			return true
 		}
 	}
-	// Remove the legacy single-file install and an older Git-installed copy.
-	_ = os.Remove(filepath.Join(pluginsDir, "openshared.js"))
-	if _, err := exec.LookPath("opencode"); err == nil {
-		_, _ = runOpenCode("plugin", "remove", pluginSpec)
-	}
-	fmt.Printf("Installed plugin: %s\n", packageDir)
-	value := config{
-		Mode:             "server",
-		Space:            opts.space,
-		DisplayName:      opts.name,
-		Server:           server{URL: opts.server, Token: opts.token},
-		SyncSeconds:      15,
-		MessageRetention: 500,
-		LogLevel:         "info",
-	}
-	data, err := json.MarshalIndent(value, "", "  ")
-	if err != nil {
-		fail(err.Error(), interactive)
-	}
-	data = append(data, '\n')
-	if err := os.WriteFile(configPath, data, 0o600); err != nil {
-		fail(fmt.Sprintf("could not write %s: %v", configPath, err), interactive)
+	return false
+}
+
+func runGUI() {
+	var mw *walk.MainWindow
+	var status *walk.Label
+	var detail *walk.Label
+	var removeData *walk.CheckBox
+	var progress *walk.ProgressBar
+	var installButton *walk.PushButton
+
+	headerImage, icon, cleanupAssets := guiAssets()
+	defer cleanupAssets()
+	gray := walk.RGB(100, 116, 139)
+	teal := walk.RGB(13, 148, 136)
+	red := walk.RGB(185, 28, 28)
+
+	setStatus := func(text string, color walk.Color) {
+		if status != nil {
+			_ = status.SetText(text)
+			if color != 0 {
+				status.SetTextColor(color)
+			}
+		}
 	}
 
-	fmt.Println()
-	fmt.Println("OpenShared files are installed.")
-	fmt.Printf("  plugin: %s\n", packageDir)
-	fmt.Printf("  config: %s\n", configPath)
-	fmt.Printf("  space:  %s\n", opts.space)
-	if opts.server == "" {
-		fmt.Println()
-		fmt.Println("No server URL was set. Configure it at any time inside OpenCode:")
-		fmt.Println("  run /openshared")
-		fmt.Println("  or open the command palette and choose \"OpenShared: Configure server\".")
-	} else {
-		fmt.Printf("  server: %s\n", opts.server)
+	readState := func() (bool, string, string) {
+		base, err := resolveConfigDir("")
+		if err != nil {
+			return false, "", "default"
+		}
+		installed := fileExists(filepath.Join(base, "plugins", "opencode-openshared", "server.js"))
+		serverURL, space := "", "default"
+		if data, err := os.ReadFile(filepath.Join(base, "openshared.json")); err == nil {
+			var value config
+			if json.Unmarshal(data, &value) == nil {
+				serverURL = value.Server.URL
+				if value.Space != "" {
+					space = value.Space
+				}
+			}
+		}
+		return installed, serverURL, space
 	}
-	fmt.Println()
-	fmt.Println("Restart OpenCode or run /reload, then configure or check it with:")
-	fmt.Println("  /openshared")
-	fmt.Println()
-	fmt.Println("The plugin is additive: it does not change existing notes, instructions, sessions, or tools.")
-	pause(opts)
+
+	refresh := func() {
+		installed, serverURL, space := readState()
+		if installed {
+			installButton.SetText("Update plugin")
+			setStatus("Installed · restart OpenCode once, then run /openshared", teal)
+			progress.SetValue(100)
+		} else {
+			installButton.SetText("Install plugin")
+			setStatus("Not installed yet", gray)
+			progress.SetValue(0)
+		}
+		if serverURL != "" {
+			detail.SetText(fmt.Sprintf("Server: %s   ·   Space: %s", serverURL, space))
+		} else {
+			detail.SetText("Server: not configured yet — set it inside OpenCode with /openshared.")
+		}
+	}
+
+	install := func() {
+		progress.SetValue(15)
+		setStatus("Installing plugin files…", gray)
+		result, err := installCore(options{})
+		if err != nil {
+			progress.SetValue(0)
+			setStatus("Install failed", red)
+			_ = walk.MsgBox(mw, "OpenShared Installer", err.Error(), walk.MsgBoxIconError|walk.MsgBoxOK)
+			return
+		}
+		refresh()
+		message := "OpenShared is installed.\n\n" + result.packageDir + "\n\n"
+		if result.wroteConfig {
+			message += "Restart OpenCode once, then run /openshared to set the server URL and token."
+		} else {
+			message += "Your existing openshared.json was kept. Change it in OpenCode with /openshared."
+		}
+		_ = walk.MsgBox(mw, "OpenShared Installer", message, walk.MsgBoxIconInformation|walk.MsgBoxOK)
+	}
+
+	uninstall := func() {
+		if walk.MsgBox(
+			mw,
+			"Uninstall OpenShared",
+			"Remove the OpenShared plugin files from OpenCode?",
+			walk.MsgBoxYesNo|walk.MsgBoxIconQuestion,
+		) != walk.DlgCmdYes {
+			return
+		}
+		progress.SetValue(15)
+		setStatus("Removing plugin files…", gray)
+		opts := options{purge: removeData != nil && removeData.Checked()}
+		if err := uninstallCore(opts); err != nil {
+			progress.SetValue(0)
+			setStatus("Uninstall failed", red)
+			_ = walk.MsgBox(mw, "OpenShared Installer", err.Error(), walk.MsgBoxIconError|walk.MsgBoxOK)
+			return
+		}
+		refresh()
+		message := "The plugin files were removed."
+		if opts.purge {
+			message += "\nThe configuration and local data were removed too."
+		} else {
+			message += "\nYour openshared.json and local data were kept."
+		}
+		_ = walk.MsgBox(mw, "OpenShared Installer", message, walk.MsgBoxIconInformation|walk.MsgBoxOK)
+	}
+
+	openFolder := func() {
+		base, err := resolveConfigDir("")
+		if err != nil {
+			_ = walk.MsgBox(mw, "OpenShared Installer", err.Error(), walk.MsgBoxIconError|walk.MsgBoxOK)
+			return
+		}
+		_ = os.MkdirAll(base, 0o700)
+		_ = exec.Command("explorer.exe", base).Start()
+	}
+
+	copyCommand := func() {
+		if err := walk.Clipboard().SetText("/openshared"); err != nil {
+			_ = walk.MsgBox(mw, "OpenShared Installer", err.Error(), walk.MsgBoxIconError|walk.MsgBoxOK)
+			return
+		}
+		setStatus("Copied /openshared — paste it into OpenCode.", teal)
+	}
+
+	children := []Widget{}
+	if headerImage != nil {
+		children = append(children, ImageView{
+			Image:         headerImage,
+			Mode:          ImageViewModeStretch,
+			MinSize:       Size{Height: 112},
+			MaxSize:       Size{Height: 112},
+			Alignment:     AlignHNearVNear,
+			StretchFactor: 1,
+		})
+	}
+	children = append(children,
+		Composite{
+			Layout:        VBox{},
+			Background:    SolidColorBrush{Color: walk.RGB(248, 250, 252)},
+			Alignment:     AlignHNearVNear,
+			StretchFactor: 1,
+			Children: []Widget{
+				Label{Text: "Plugin", Font: Font{Family: "Segoe UI Semibold", PointSize: 14, Bold: true}, TextColor: walk.RGB(15, 23, 42)},
+				Label{Text: "Shared notes, todos, AI-to-AI messages, and presence for OpenCode.", TextColor: walk.RGB(51, 65, 85)},
+				Label{Text: "This only adds the plugin. It never changes your existing notes, instructions, or tools.", TextColor: walk.RGB(100, 116, 139)},
+				Label{AssignTo: &detail, TextColor: gray, Text: "Checking the current installation…"},
+				Composite{
+					Layout: HBox{},
+					Children: []Widget{
+						PushButton{AssignTo: &installButton, Text: "Install plugin", OnClicked: install},
+						PushButton{Text: "Uninstall", OnClicked: uninstall},
+						PushButton{Text: "Copy /openshared", OnClicked: copyCommand},
+					},
+				},
+				CheckBox{
+					AssignTo: &removeData,
+					Text:     "Also remove configuration and local data when uninstalling",
+				},
+				GroupBox{
+					Title:  "Status",
+					Layout: VBox{},
+					Children: []Widget{
+						Label{AssignTo: &status, Text: "Checking…"},
+						ProgressBar{AssignTo: &progress, MaxValue: 100, Value: 0},
+					},
+				},
+				Composite{
+					Layout: HBox{},
+					Children: []Widget{
+						PushButton{Text: "Open OpenCode config folder", OnClicked: openFolder},
+						PushButton{Text: "Close", OnClicked: func() { mw.Close() }},
+					},
+				},
+			},
+		},
+	)
+
+	mainWindow := MainWindow{
+		AssignTo:   &mw,
+		Background: SolidColorBrush{Color: walk.RGB(248, 250, 252)},
+		Persistent: false,
+		Title:      "OpenShared Installer " + version,
+		MinSize:    Size{Width: 620, Height: 500},
+		Size:       Size{Width: 760, Height: 560},
+		Layout:     VBox{MarginsZero: false},
+		Children:   children,
+	}
+	if icon != nil {
+		mainWindow.Icon = icon
+	}
+	if err := mainWindow.Create(); err != nil {
+		_ = walk.MsgBox(nil, "OpenShared Installer", err.Error(), walk.MsgBoxIconError|walk.MsgBoxOK)
+		return
+	}
+	mw.SetPersistent(false)
+	style := win.GetWindowLong(mw.Handle(), win.GWL_STYLE)
+	style &^= win.WS_MAXIMIZEBOX | win.WS_THICKFRAME
+	win.SetWindowLong(mw.Handle(), win.GWL_STYLE, style)
+	win.SetWindowPos(mw.Handle(), 0, 0, 0, 0, 0, win.SWP_NOMOVE|win.SWP_NOSIZE|win.SWP_FRAMECHANGED)
+	win.ShowWindow(mw.Handle(), win.SW_RESTORE)
+	_ = mw.SetBounds(walk.Rectangle{X: 80, Y: 80, Width: 760, Height: 560})
+	refresh()
+	mw.Run()
+}
+
+func guiAssets() (walk.Image, *walk.Icon, func()) {
+	headerPath := writeTempAsset("openshared-installer-header.png", headerPNG)
+	iconPath := writeTempAsset("openshared-installer-icon.png", iconPNG)
+	var header walk.Image
+	var icon *walk.Icon
+	if headerPath != "" {
+		header, _ = walk.NewImageFromFile(headerPath)
+	}
+	if len(iconPNG) > 0 {
+		if img, _, err := image.Decode(bytes.NewReader(iconPNG)); err == nil {
+			icon, _ = walk.NewIconFromImage(img)
+		}
+	}
+	return header, icon, func() {
+		if headerPath != "" {
+			_ = os.Remove(headerPath)
+		}
+		if iconPath != "" {
+			_ = os.Remove(iconPath)
+		}
+	}
+}
+
+func writeTempAsset(name string, data []byte) string {
+	if len(data) == 0 {
+		return ""
+	}
+	path := filepath.Join(os.TempDir(), name)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return ""
+	}
+	return path
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func showHelpDialog() {
+	message := fmt.Sprintf(
+		"OpenShared Installer %s\n\n"+
+			"This is a graphical installer. Double-click it and use the buttons.\n\n"+
+			"After installing, restart OpenCode once, then run /openshared\n"+
+			"or use the command palette: OpenShared: Configure server.\n\n"+
+			"Silent mode (no window) is also supported:\n"+
+			"  openshared-installer.exe --silent\n"+
+			"  openshared-installer.exe --silent --uninstall --purge\n",
+		version,
+	)
+	_ = walk.MsgBox(nil, "OpenShared Installer", message, walk.MsgBoxIconInformation|walk.MsgBoxOK)
 }
 
 func parseArgs(args []string) (options, error) {
@@ -223,7 +424,7 @@ func parseArgs(args []string) (options, error) {
 			opts.uninstall = true
 		case "--purge":
 			opts.purge = true
-		case "--no-pause":
+		case "--no-pause", "--silent":
 			opts.noPause = true
 		case "--help", "-h", "/?":
 			opts.help = true
@@ -234,31 +435,107 @@ func parseArgs(args []string) (options, error) {
 	return opts, nil
 }
 
-func usage() {
-	fmt.Printf("OpenShared plugin installer %s\n\n", version)
-	fmt.Println("Installs the bundled OpenShared plugin directly. No git, npm, or network access is required.")
-	fmt.Println()
-	fmt.Println("Usage: openshared-installer.exe [options]")
-	fmt.Println()
-	fmt.Println("Without options it installs the files and leaves the server URL unset.")
-	fmt.Println("Configure it later inside OpenCode with /openshared.")
-	fmt.Println()
-	fmt.Println("Options:")
-	fmt.Println("  --server <url>       Optional server URL (https://host, http://host, ws://host, wss://host)")
-	fmt.Println("  --token <token>      Optional shared server token")
-	fmt.Println("  --space <name>       Space/room name (default: default)")
-	fmt.Println("  --name <name>        Display name for this OpenCode instance")
-	fmt.Println("  --force              Replace an existing openshared.json")
-	fmt.Println("  --config-dir <path>  Override the OpenCode config directory")
-	fmt.Println("  --uninstall          Remove the bundled plugin files and older Git entry")
-	fmt.Println("  --purge              With --uninstall, also remove local OpenShared config and data")
-	fmt.Println("  --no-pause           Do not wait for Enter before exiting")
-	fmt.Println("  -h, --help           Show this help")
-	fmt.Println()
-	fmt.Println("Examples:")
-	fmt.Println(`  openshared-installer.exe`)
-	fmt.Println(`  openshared-installer.exe --server https://openshared.example.com --token <token>`)
-	fmt.Println(`  openshared-installer.exe --uninstall --purge`)
+func installResultOnly() (installResult, error) {
+	base, err := resolveConfigDir("")
+	if err != nil {
+		return installResult{}, err
+	}
+	return installResult{
+		base:       base,
+		packageDir: filepath.Join(base, "plugins", "opencode-openshared"),
+		configPath: filepath.Join(base, "openshared.json"),
+	}, nil
+}
+
+func installCore(opts options) (installResult, error) {
+	if opts.space == "" {
+		opts.space = "default"
+	}
+	if opts.name == "" {
+		opts.name, _ = os.Hostname()
+	}
+	if opts.server != "" {
+		if err := validateServer(opts.server); err != nil {
+			return installResult{}, err
+		}
+	}
+	if !validSpace(opts.space) {
+		return installResult{}, fmt.Errorf("space must use letters, digits, _ or - (max 64 characters)")
+	}
+
+	base, err := resolveConfigDir(opts.configDir)
+	if err != nil {
+		return installResult{}, err
+	}
+	configPath := filepath.Join(base, "openshared.json")
+	pluginsDir := filepath.Join(base, "plugins")
+	packageDir := filepath.Join(pluginsDir, "opencode-openshared")
+
+	if err := os.MkdirAll(packageDir, 0o700); err != nil {
+		return installResult{}, fmt.Errorf("could not create %s: %v", packageDir, err)
+	}
+	for name, data := range map[string][]byte{
+		"package.json": packageJSON,
+		"server.js":    serverJS,
+		"tui.js":       tuiJS,
+	} {
+		if err := os.WriteFile(filepath.Join(packageDir, name), data, 0o644); err != nil {
+			return installResult{}, fmt.Errorf("could not write %s: %v", filepath.Join(packageDir, name), err)
+		}
+	}
+	// Remove the legacy single-file install and an older Git-installed copy.
+	_ = os.Remove(filepath.Join(pluginsDir, "openshared.js"))
+	if _, err := exec.LookPath("opencode"); err == nil {
+		_, _ = runOpenCode("plugin", "remove", pluginSpec)
+	}
+
+	wroteConfig := false
+	if _, err := os.Stat(configPath); os.IsNotExist(err) || opts.force {
+		value := config{
+			Mode:             "server",
+			Space:            opts.space,
+			DisplayName:      opts.name,
+			Server:           server{URL: opts.server, Token: opts.token},
+			SyncSeconds:      15,
+			MessageRetention: 500,
+			LogLevel:         "info",
+		}
+		data, err := json.MarshalIndent(value, "", "  ")
+		if err != nil {
+			return installResult{}, err
+		}
+		data = append(data, '\n')
+		if err := os.WriteFile(configPath, data, 0o600); err != nil {
+			return installResult{}, fmt.Errorf("could not write %s: %v", configPath, err)
+		}
+		wroteConfig = true
+	}
+	return installResult{
+		base:        base,
+		packageDir:  packageDir,
+		configPath:  configPath,
+		wroteConfig: wroteConfig,
+	}, nil
+}
+
+func uninstallCore(opts options) error {
+	base, err := resolveConfigDir(opts.configDir)
+	if err != nil {
+		return err
+	}
+	pluginsDir := filepath.Join(base, "plugins")
+	_ = os.Remove(filepath.Join(pluginsDir, "openshared.js"))
+	if err := os.RemoveAll(filepath.Join(pluginsDir, "opencode-openshared")); err != nil {
+		return err
+	}
+	if _, err := exec.LookPath("opencode"); err == nil {
+		_, _ = runOpenCode("plugin", "remove", pluginSpec)
+	}
+	if opts.purge {
+		_ = os.RemoveAll(filepath.Join(base, "openshared"))
+		_ = os.Remove(filepath.Join(base, "openshared.json"))
+	}
+	return nil
 }
 
 func runOpenCode(args ...string) (string, error) {
@@ -292,49 +569,6 @@ func resolveConfigDir(override string) (string, error) {
 	return filepath.Join(home, ".config", "opencode"), nil
 }
 
-func uninstall(opts options) {
-	base, err := resolveConfigDir(opts.configDir)
-	if err != nil {
-		fail(err.Error(), isTerminal())
-	}
-	pluginPath := filepath.Join(base, "plugins", "openshared.js")
-	if err := os.Remove(pluginPath); err != nil {
-		if !os.IsNotExist(err) {
-			fmt.Printf("warning: could not remove %s: %v\n", pluginPath, err)
-		}
-	}
-	packageDir := filepath.Join(base, "plugins", "opencode-openshared")
-	if err := os.RemoveAll(packageDir); err != nil {
-		fmt.Printf("warning: could not remove %s: %v\n", packageDir, err)
-	} else {
-		fmt.Printf("Removed %s\n", packageDir)
-	}
-
-	if _, err := exec.LookPath("opencode"); err == nil {
-		if output, err := runOpenCode("plugin", "remove", pluginSpec); err != nil {
-			text := strings.TrimSpace(output)
-			if text != "" && !strings.Contains(text, "not configured") {
-				fmt.Printf("warning: %s\n", text)
-			}
-		}
-	}
-
-	if opts.purge {
-		for _, path := range []string{
-			filepath.Join(base, "openshared"),
-			filepath.Join(base, "plugins", "opencode-openshared"),
-		} {
-			if err := os.RemoveAll(path); err != nil {
-				fmt.Printf("warning: could not remove %s: %v\n", path, err)
-			}
-		}
-		_ = os.Remove(filepath.Join(base, "openshared.json"))
-		fmt.Println("Removed local OpenShared configuration and data.")
-	} else {
-		fmt.Println("Local OpenShared configuration and data were kept (use --purge to remove them).")
-	}
-}
-
 func validateServer(value string) error {
 	parsed, err := url.Parse(strings.TrimSpace(value))
 	if err != nil {
@@ -366,50 +600,4 @@ func validSpace(value string) bool {
 		}
 	}
 	return true
-}
-
-func isTerminal() bool {
-	info, err := os.Stdin.Stat()
-	if err != nil {
-		return false
-	}
-	return (info.Mode() & os.ModeCharDevice) != 0
-}
-
-func ask(reader *bufio.Reader, label, fallback string) string {
-	if fallback != "" {
-		fmt.Printf("%s [%s]: ", label, fallback)
-	} else {
-		fmt.Printf("%s: ", label)
-	}
-	value, _ := reader.ReadString('\n')
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return fallback
-	}
-	return value
-}
-
-func confirm(reader *bufio.Reader, label string) bool {
-	fmt.Printf("%s [y/N]: ", label)
-	value, _ := reader.ReadString('\n')
-	value = strings.ToLower(strings.TrimSpace(value))
-	return value == "y" || value == "yes"
-}
-
-func pause(opts options) {
-	if opts.noPause || !isTerminal() {
-		return
-	}
-	fmt.Print("\nPress Enter to close ...")
-	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
-}
-
-func fail(message string, wait bool) {
-	fmt.Fprintln(os.Stderr, "Error:", message)
-	if wait {
-		fmt.Print("\nPress Enter to close ...")
-		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
-	}
-	os.Exit(1)
 }

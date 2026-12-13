@@ -35,9 +35,9 @@ Choose one. **None of these ask for a server URL.** You can set or change the UR
 
 ### Option A — Windows `.exe` (no Git, no npm, no network)
 
-Download **[openshared-installer.exe](https://github.com/AdroitFall/OpenShared/releases/latest)** and run it.
+Download **[openshared-installer.exe](https://github.com/AdroitFall/OpenShared/releases/latest)** and double-click it. A native window opens; click **Install / update plugin**.
 
-It writes the bundled plugin to `%USERPROFILE%\.config\opencode\plugins\opencode-openshared\` and an empty `openshared.json`. Everything needed is inside the executable.
+It writes the bundled plugin to `%USERPROFILE%\.config\opencode\plugins\opencode-openshared\` and creates `openshared.json` if missing. Everything needed is inside the executable; there is no terminal prompt and no Git or npm requirement.
 
 ### Option B — one-command installer
 
@@ -163,27 +163,25 @@ See [docs/REMOTE.md](docs/REMOTE.md) for details and caveats.
 
 ## Windows installer
 
-The release includes `openshared-installer.exe`, a self-contained Windows x64 installer (no Node, Bun, Go, or .NET required at runtime).
+The release includes `openshared-installer.exe`, a self-contained Windows x64 graphical installer. It opens a normal window, not a terminal.
 
 ```powershell
 .\openshared-installer.exe
 ```
 
-It writes the bundled plugin package to `%USERPROFILE%\.config\opencode\plugins\opencode-openshared\` and an empty configuration to `%USERPROFILE%\.config\opencode\openshared.json`. It does not ask for a server URL; set it later with `/openshared`. No git, npm, Bun, Node, or network access is required; the plugin is embedded in the executable. If it finds an older Git-installed copy or single-file install, it removes that first.
+Click **Install / update plugin**. It writes the bundled plugin package to `%USERPROFILE%\.config\opencode\plugins\opencode-openshared\` and, if you do not already have one, an empty `openshared.json`. It does not ask for a server URL; set it later with `/openshared`. No git, npm, Bun, Node, or network access is required; the plugin is embedded in the executable. If it finds an older Git-installed copy or single-file install, it removes that first.
 
-Unattended:
+The window also has **Uninstall plugin**, an optional “also remove configuration and local data” checkbox, and **Open OpenCode config folder**.
+
+Optional silent mode for scripts:
 
 ```powershell
-.\openshared-installer.exe `
-  --server "https://openshared.<id>.opentunnel.xyz" `
-  --token "<token>" `
-  --space "default" `
-  --name "my-desktop" `
-  --force `
-  --no-pause
+.\openshared-installer.exe --silent
+.\openshared-installer.exe --silent --server "https://openshared.<id>.opentunnel.xyz" --token "<token>" --force
+.\openshared-installer.exe --silent --uninstall --purge
 ```
 
-`--uninstall` removes the plugin file and an older Git entry; add `--purge` to delete local OpenShared configuration and data. The binary is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**. Build it yourself with `.\build-installer.ps1` (Go 1.22+). See [installer/README.md](installer/README.md).
+The binary is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**. Build it yourself with `.\build-installer.ps1` (Go 1.26+). See [installer/README.md](installer/README.md).
 
 ## Manual server install
 

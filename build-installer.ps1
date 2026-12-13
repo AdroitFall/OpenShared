@@ -3,7 +3,7 @@ $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
 
 if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
-  throw "Go 1.22+ is required to build the installer. Download it from https://go.dev/dl/"
+  throw "Go 1.26+ is required to build the installer. Download it from https://go.dev/dl/"
 }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $Root "dist") | Out-Null
@@ -29,8 +29,17 @@ $env:CGO_ENABLED = "0"
 
 Push-Location (Join-Path $Root "installer")
 try {
-  go build -trimpath -ldflags "-s -w -X main.version=0.1.2" -o (Join-Path $Root "dist\openshared-installer.exe") .
+  go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=0.1.3" -o (Join-Path $Root "dist\openshared-installer.exe") .
   if ($LASTEXITCODE -ne 0) { throw "go build failed" }
+
+  $exe = Join-Path $Root "dist\openshared-installer.exe"
+  $winres = Get-Command go-winres -ErrorAction SilentlyContinue
+  if ($winres) {
+    & $winres.Source patch --in (Join-Path $Root "installer\winres\winres.json") --no-backup $exe
+  } else {
+    go run github.com/tc-hib/go-winres@v0.3.3 patch --in (Join-Path $Root "installer\winres\winres.json") --no-backup $exe
+  }
+  if ($LASTEXITCODE -ne 0) { throw "go-winres patch failed (the manifest is required for the GUI)" }
 } finally {
   Pop-Location
 }
