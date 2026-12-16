@@ -36,6 +36,14 @@ Affected **0.1.5 and 0.1.6**.
 
 Fixed in **0.1.7**: sidebar actions run on mouse release, the OpenTunnel dialog stays open, clicking the URL copies it, and a **Close** action was added.
 
+## Enable remote access says “set the server URL first” 
+
+Affected **0.1.7 and earlier** on GitHub-installed plugins.
+
+The TUI only read the global `openshared.json`. If the relay URL and token were set in `opencode.json` plugin options, a project config, or environment variables, the server plugin connected but the TUI thought no URL was configured.
+
+Fixed in **0.1.8**: the TUI resolves global config, project config, plugin options, and `OPENSHARED_*` variables. If none are set, choosing **Enable remote access** now opens the server URL/token prompts and continues to OpenTunnel after saving.
+
 ## OpenTunnel does not become ready
 
 - Confirm the relay URL and token with `/openshared`.
