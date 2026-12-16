@@ -1,6 +1,6 @@
 {
   "name": "openshared-server",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "private": true,
   "type": "module",
   "description": "OpenShared relay server: rooms of shared notes, todos and AI-to-AI messages",

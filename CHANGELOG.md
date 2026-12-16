@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8
+
+- TUI settings now resolve the same sources as the plugin: global openshared.json, project .opencode/openshared.json, plugin options, and OPENSHARED_* environment variables.
+- Pressing Enable remote access on an unconfigured install opens the server setup prompts and continues to OpenTunnel after saving.
+- Fixed GitHub-installed setups where the relay URL was configured in opencode.json options but the TUI reported it as missing.
+
 ## 0.1.7
 
 - Sidebar controls now act on mouse release, so the dialog no longer closes immediately from the same click.

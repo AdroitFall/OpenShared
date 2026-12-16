@@ -34,6 +34,32 @@ function readSettings(file: string): Settings {
   }
 }
 
+function mergeSettings(...values: Settings[]): Settings {
+  let result: Settings = {}
+  for (const value of values) {
+    result = {
+      ...result,
+      ...value,
+      server: { ...(result.server ?? {}), ...(value.server ?? {}) },
+    }
+  }
+  return result
+}
+
+function envSettings(): Settings {
+  const url = process.env.OPENSHARED_SERVER_URL?.trim()
+  const token = process.env.OPENSHARED_TOKEN?.trim() ?? process.env.OPENSHARED_SERVER_TOKEN?.trim()
+  const space = process.env.OPENSHARED_SPACE?.trim()
+  const name = process.env.OPENSHARED_NAME?.trim()
+  const mode = process.env.OPENSHARED_MODE?.trim()
+  return mergeSettings({
+    ...(mode ? { mode } : {}),
+    ...(space ? { space } : {}),
+    ...(name ? { displayName: name } : {}),
+    ...(url || token ? { server: { ...(url ? { url } : {}), ...(token ? { token } : {}) } } : {}),
+  })
+}
+
 function writeSettings(file: string, value: Settings): void {
   mkdirSync(join(file, ".."), { recursive: true })
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
@@ -155,8 +181,30 @@ export default Plugin.define({
   setup(context) {
     const file = join(configDir(), "openshared.json")
 
-    const configure = async (): Promise<void> => {
-      const current = readSettings(file)
+    const resolveSettings = (): Settings => {
+      const global = readSettings(file)
+      const directory = (context.location as { directory?: string } | undefined)?.directory
+      const project = directory ? readSettings(join(directory, ".opencode", "openshared.json")) : {}
+      const options = (context.options ?? {}) as Settings
+      const merged = mergeSettings(global, project, options, envSettings())
+      const fallbackUrl =
+        typeof merged.serverUrl === "string"
+          ? merged.serverUrl
+          : typeof merged.url === "string"
+            ? merged.url
+            : undefined
+      const fallbackToken = typeof merged.token === "string" ? merged.token : undefined
+      return mergeSettings(merged, {
+        server: {
+          ...(merged.server ?? {}),
+          ...(fallbackUrl && !merged.server?.url ? { url: fallbackUrl } : {}),
+          ...(fallbackToken && !merged.server?.token ? { token: fallbackToken } : {}),
+        },
+      })
+    }
+
+    const configure = async (): Promise<Settings | undefined> => {
+      const current = resolveSettings()
       const currentUrl = typeof current.server?.url === "string" ? current.server.url : ""
       const currentToken = typeof current.server?.token === "string" ? current.server.token : ""
       const currentSpace = typeof current.space === "string" ? current.space : "default"
@@ -224,17 +272,19 @@ export default Plugin.define({
           message: `Saved ${file}. The plugin will reconnect automatically.`,
           variant: "success",
         })
+        return settings
       } catch (error) {
         context.ui.toast.show({
           title: "OpenShared",
           message: `Could not write ${file}: ${error instanceof Error ? error.message : String(error)}`,
           variant: "error",
         })
+        return undefined
       }
     }
 
     const status = async (): Promise<void> => {
-      const current = readSettings(file)
+      const current = resolveSettings()
       const url = typeof current.server?.url === "string" ? current.server.url : ""
       const space = typeof current.space === "string" ? current.space : "default"
       context.ui.toast.show({
@@ -247,7 +297,7 @@ export default Plugin.define({
     }
 
     const remote = async (): Promise<void> => {
-      const current = readSettings(file)
+      let current = resolveSettings()
       const action = await context.ui.dialog.select({
         title: "OpenTunnel remote access",
         options: [
@@ -269,6 +319,16 @@ export default Plugin.define({
         ],
       })
       if (!action) return
+      if (action === "enable" && (!current.server?.url?.trim() || !current.server?.token?.trim())) {
+        context.ui.toast.show({
+          title: "OpenShared",
+          message: "Set the relay URL and token first. OpenTunnel will continue after saving.",
+          duration: 5000,
+        })
+        const saved = await configure()
+        if (!saved) return
+        current = saved
+      }
       try {
         if (action === "disable") {
           const result = await tunnelRequest(current, "DELETE")
@@ -386,7 +446,9 @@ export default Plugin.define({
           palette: true,
           slash: { name: "openshared" },
           suggested: true,
-          run: configure,
+          run: async () => {
+            await configure()
+          },
         },
         {
           id: "openshared.tunnel",
